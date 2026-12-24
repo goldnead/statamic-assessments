@@ -28,6 +28,7 @@ class ResponseController extends Controller
         abort_if($record === null, 404);
 
         $levels = $record->levels();
+        $canEdit = $this->userCan($request, 'edit assessments');
 
         $rows = Response::query()
             ->with('invitation')
@@ -48,6 +49,7 @@ class ResponseController extends Controller
                 'result_key' => $response->result_key,
                 'result_label' => $response->result_key ? ($levels->byKey($response->result_key)['label'] ?? $response->result_key) : null,
                 'result_url' => route('assessments.result', [$record->handle, $response->visit_token]),
+                'delete_url' => $canEdit ? cp_route('assessments.responses.destroy', $response->id) : null,
             ])
             ->values()
             ->all();
@@ -75,8 +77,21 @@ class ResponseController extends Controller
             'exportUrl' => cp_route('assessments.responses.export', $record->id),
             'editUrl' => cp_route('assessments.edit', $record->id),
             'indexUrl' => cp_route('assessments.index'),
-            'canEdit' => $this->userCan($request, 'edit assessments'),
+            'canEdit' => $canEdit,
         ]);
+    }
+
+    /** Erase one answer, and the personal request it came from. */
+    public function destroy(Request $request, int $response)
+    {
+        $this->authorizeOrFail($request, 'edit assessments');
+
+        $record = Response::query()->with('invitation')->find($response);
+        abort_if($record === null, 404);
+
+        $record->invitation?->isPersonal() ? $record->invitation->erase() : $record->delete();
+
+        return back()->with('success', __('assessments::messages.erased'));
     }
 
     /**

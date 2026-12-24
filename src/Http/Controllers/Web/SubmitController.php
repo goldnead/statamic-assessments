@@ -40,6 +40,11 @@ class SubmitController
             abort_if($invitation === null, 404);
         }
 
+        // A browser counts a line break as one character and sends two.
+        if (is_array($answers = $request->input('answers'))) {
+            $request->merge(['answers' => array_map(fn ($answer) => is_string($answer) ? str_replace("\r\n", "\n", $answer) : $answer, $answers)]);
+        }
+
         $data = $request->validate($this->rules($assessment, $request, $invitation), [], $this->attributes($assessment));
 
         $response = $this->assessments->submit(

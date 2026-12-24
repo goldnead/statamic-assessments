@@ -19,6 +19,12 @@ namespace Goldnead\Coaching\Models {
             protected $table = 'coaching_students';
 
             protected $guarded = [];
+
+            /** The login's address first, as in the real addon. */
+            public function recipientEmail(): ?string
+            {
+                return $this->user_email ?: $this->email;
+            }
         }
 
         class CoachingPackagePurchase extends Model

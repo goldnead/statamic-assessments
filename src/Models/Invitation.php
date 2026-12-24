@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * One request to answer an assessment, about one thing (`reference`).
@@ -57,6 +58,20 @@ class Invitation extends Model
     public function isPersonal(): bool
     {
         return $this->email !== null;
+    }
+
+    /**
+     * Forget the request and what came back on it.
+     *
+     * The mark that this package was asked about goes too. Somebody who does
+     * not want to be asked again belongs on the opt-out list.
+     */
+    public function erase(): void
+    {
+        DB::transaction(function (): void {
+            $this->responses()->delete();
+            $this->delete();
+        });
     }
 
     public function url(): string

@@ -48,7 +48,8 @@ class Page
             'intro' => $assessment->intro,
             'outro' => $assessment->outro,
             'name_mode' => $assessment->nameMode(),
-            'ask_name' => $assessment->nameMode() !== 'off',
+            // The permission to quote needs a first name, so the field is there.
+            'ask_name' => $assessment->nameMode() !== 'off' || $assessment->quoteText() !== null,
             'name_required' => $assessment->nameMode() === 'required',
             'name' => self::typed(old('name', $invitation?->name)),
             'ask_email' => ! $invitation?->isPersonal(),

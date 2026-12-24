@@ -34,4 +34,8 @@ return [
     'copy' => 'Kopieren',
     'copied' => 'Kopiert.',
     'copy_failed' => 'Kopieren hat nicht geklappt. Markiere den Text und kopiere ihn von Hand.',
+    'erase_answer' => 'Antwort löschen',
+    'erase_answer_confirm' => 'Die Antwort wird endgültig gelöscht, ein persönlicher Link dazu auch. Steht sie im LeadHub am Kontakt, lösch sie dort extra.',
+    'erase_link' => 'Persönlichen Link löschen',
+    'erase_link_confirm' => 'Link, Name und Adresse werden endgültig gelöscht, eine Antwort dazu auch. Will jemand nicht mehr gefragt werden, setz die Person außerdem auf die Sperrliste.',
 ];

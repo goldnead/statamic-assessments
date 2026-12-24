@@ -21,13 +21,6 @@ class AssessmentController
 
         abort_unless($assessment !== null, 404);
 
-        // An unpublished assessment is visible to somebody who may edit it in
-        // the Control Panel, and to nobody else. 404 rather than 403: from
-        // outside there is nothing here.
-        $preview = ! $assessment->published;
-
-        abort_if($preview && ! $this->canPreview($request), 404);
-
         $invitation = null;
 
         if (is_string($token = $request->query('i')) && $token !== '') {
@@ -35,13 +28,21 @@ class AssessmentController
             abort_if($invitation === null, 404);
 
             // Answered already: the link leads to the answer, which is also
-            // where a permission to quote can be taken back.
+            // where a permission to quote can be taken back. That has to work
+            // after the survey went offline, so it comes before that check.
             if ($invitation->answered_at !== null) {
                 $response = $invitation->responses()->oldest('id')->firstOrFail();
 
                 return redirect()->to(route('assessments.result', [$handle, $response->visit_token]));
             }
         }
+
+        // An unpublished assessment is visible to somebody who may edit it in
+        // the Control Panel, and to nobody else. 404 rather than 403: from
+        // outside there is nothing here.
+        $preview = ! $assessment->published;
+
+        abort_if($preview && ! $this->canPreview($request), 404);
 
         return Page::render(
             'assessments::assessment',

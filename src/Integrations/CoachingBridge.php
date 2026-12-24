@@ -4,6 +4,7 @@ namespace Goldnead\Assessments\Integrations;
 
 use Goldnead\Assessments\AssessmentsManager;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -39,7 +40,8 @@ class CoachingBridge
             }
 
             $student = $purchase->student()->withoutGlobalScopes()->first();
-            $email = trim((string) ($student->email ?? ''));
+            // The address the coaching addon itself writes to: the login's first.
+            $email = trim((string) $student?->recipientEmail());
 
             if ($email === '') {
                 return;
@@ -62,7 +64,8 @@ class CoachingBridge
                 );
             });
         } catch (Throwable $e) {
-            report($e);
+            // Not the exception itself: a query error carries address and token.
+            report(new RuntimeException('The request after a coaching package failed: '.$e::class.' ('.$e->getCode().')'));
         }
     }
 }

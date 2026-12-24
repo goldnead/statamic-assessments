@@ -67,6 +67,16 @@ Route::prefix('assessments')->name('assessments.')->group(function () use ($guar
         ->whereNumber('assessment')
         ->middleware(['can:edit assessments', $guard]);
 
+    Route::delete('/invitations/{invitation}', [InvitationController::class, 'destroy'])
+        ->name('invitations.destroy')
+        ->whereNumber('invitation')
+        ->middleware(['can:edit assessments', $guard]);
+
+    Route::delete('/responses/{response}', [ResponseController::class, 'destroy'])
+        ->name('responses.destroy')
+        ->whereNumber('response')
+        ->middleware(['can:edit assessments', $guard]);
+
     Route::get('/{assessment}/responses', [ResponseController::class, 'index'])
         ->name('responses.index')
         ->whereNumber('assessment')

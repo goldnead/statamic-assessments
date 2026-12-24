@@ -13,7 +13,8 @@ use Goldnead\StatamicAutomations\Contracts\AutomationTrigger;
  *
  * Filterable by assessment and by result level, both optional, so one
  * automation can say "anyone who scored `advanced` on the voice check" and
- * another "anyone who finished anything".
+ * another "anyone who finished anything". A survey has no result and maybe no
+ * address, so it starts only an automation that names it.
  *
  * Only loaded when the automations addon is installed — see
  * {@see AutomationsBridge}.
@@ -95,6 +96,10 @@ class AssessmentCompletedTrigger implements AutomationTrigger
         $level = trim((string) ($config['result_key'] ?? ''));
 
         if ($assessment !== '' && $response->assessment?->handle !== $assessment) {
+            return false;
+        }
+
+        if ($assessment === '' && $response->assessment?->isSurvey()) {
             return false;
         }
 

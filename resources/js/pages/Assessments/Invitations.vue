@@ -2,12 +2,12 @@
 import { ref } from 'vue';
 import { Head, router } from '@statamic/cms/inertia';
 import {
-    Header, Listing, Panel, Card, Alert, Button, Field, Input, DropdownItem,
+    Header, Listing, Panel, Card, Alert, Button, Field, Input, DropdownItem, ConfirmationModal,
 } from '@statamic/cms/ui';
 
 const props = defineProps([
     'assessment',   // { title, published, url }
-    'invitations',  // [{ id, label, email, url, responses, created_at, date }]
+    'invitations',  // [{ id, label, email, url|null, delete_url|null, responses, created_at, date }]
     'columns',      // Array<Column>
     'storeUrl',
     'indexUrl',
@@ -37,6 +37,15 @@ function create() {
         preserveScroll: true,
         onError: (errors) => { error.value = errors.label || null; },
         onSuccess: () => { label.value = ''; error.value = null; },
+    });
+}
+
+const toErase = ref(null);
+
+function erase() {
+    router.delete(toErase.value.delete_url, {
+        preserveScroll: true,
+        onFinish: () => { toErase.value = null; },
     });
 }
 </script>
@@ -91,7 +100,8 @@ function create() {
             </template>
 
             <template #cell-url="{ row }">
-                <Button size="sm" variant="ghost" :text="__('assessments::cp.copy')" @click="copy(row.url)" />
+                <Button v-if="row.url" size="sm" variant="ghost" :text="__('assessments::cp.copy')" @click="copy(row.url)" />
+                <span v-else>–</span>
             </template>
 
             <template #cell-responses="{ row }">
@@ -99,8 +109,19 @@ function create() {
             </template>
 
             <template #prepended-row-actions="{ row }">
-                <DropdownItem :text="__('Preview')" icon="eye" :href="row.url" target="_blank" />
+                <DropdownItem v-if="row.url" :text="__('Preview')" icon="eye" :href="row.url" target="_blank" />
+                <DropdownItem v-if="row.delete_url" :text="__('Delete')" icon="trash" variant="destructive" @click="toErase = row" />
             </template>
         </Listing>
+
+        <ConfirmationModal
+            :open="toErase !== null"
+            :title="__('assessments::cp.erase_link')"
+            :body-text="__('assessments::cp.erase_link_confirm')"
+            danger
+            :button-text="__('Delete')"
+            @cancel="toErase = null"
+            @confirm="erase"
+        />
     </div>
 </template>

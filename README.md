@@ -172,7 +172,12 @@ Panel makes those under *Links*.
 
 **After a coaching package.** Name the survey in `invitations.coaching_package`. When the
 last session of a package is completed in `goldnead/statamic-coaching`, one personal link is
-created and the trigger `assessments.invited` fires.
+created and the trigger `assessments.invited` fires. Answers to a survey start
+`assessments.completed` only in automations that name the survey.
+
+**Erasing.** *Responses* deletes a single answer, together with the personal link it came
+from; *Links* deletes a personal link nobody answered. Both need `edit assessments`. What
+LeadHub noted on the contact is deleted there.
 
 **This addon sends no mail.** In Germany a mail that asks for feedback is advertising and
 needs prior consent (§ 7 UWG, BGH VI ZR 225/17). Send it through a node that checks consent,

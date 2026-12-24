@@ -147,6 +147,42 @@ class SurveyTest extends TestCase
     }
 
     #[Test]
+    public function a_survey_that_asks_for_no_name_still_offers_the_field_with_the_permission(): void
+    {
+        $this->makeSurvey(['collect' => ['name' => 'off', 'email' => 'optional', 'quote' => 'You may quote me.']]);
+        $this->get(route('assessments.show', 'feedback'))->assertOk()->assertSee('name="name"', false);
+
+        $this->makeSurvey(['handle' => 'silent', 'collect' => ['name' => 'off', 'email' => 'optional']]);
+        $this->get(route('assessments.show', 'silent'))->assertOk()->assertDontSee('name="name"', false);
+    }
+
+    #[Test]
+    public function a_line_break_counts_as_one_character_like_in_the_browser(): void
+    {
+        $survey = $this->makeSurvey();
+        $input = $this->surveyInput($survey);
+        $input['answers'][(string) $survey->questions[1]->id] = str_repeat('x', 2499)."\r\n".str_repeat('y', 2500);
+
+        $this->post(route('assessments.submit', 'feedback'), $input)->assertSessionHasNoErrors();
+
+        $this->assertStringNotContainsString("\r", Response::query()->sole()->answers[(string) $survey->questions[1]->id]);
+    }
+
+    #[Test]
+    public function rolling_back_takes_surveys_offline_instead_of_showing_them_as_assessments(): void
+    {
+        $survey = $this->makeSurvey();
+        $assessment = $this->makeAssessment();
+        $migration = require __DIR__.'/../../database/migrations/2026_12_24_000001_add_surveys_to_assessments.php';
+
+        $migration->down();
+        $migration->up();
+
+        $this->assertFalse($survey->fresh()->published);
+        $this->assertTrue($assessment->fresh()->published);
+    }
+
+    #[Test]
     public function nobody_can_agree_to_a_permission_that_was_never_asked_for(): void
     {
         $response = $this->answer(['quote' => '1'], ['collect' => ['name' => 'optional', 'email' => 'optional']]);

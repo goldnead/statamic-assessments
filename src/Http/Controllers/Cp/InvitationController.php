@@ -29,6 +29,10 @@ class InvitationController extends Controller
         $record = Assessment::query()->find($assessment);
         abort_if($record === null, 404);
 
+        // Whoever opens a personal link answers as that person. Reading the
+        // answers is no reason to hold it.
+        $canEdit = $this->userCan($request, 'edit assessments');
+
         $rows = $record->invitations()
             ->withCount('responses')
             ->orderByDesc('id')
@@ -38,7 +42,8 @@ class InvitationController extends Controller
                 'id' => $invitation->id,
                 'label' => $invitation->label ?? $invitation->name ?? $invitation->email,
                 'email' => $invitation->email,
-                'url' => $invitation->setRelation('assessment', $record)->url(),
+                'url' => $canEdit || ! $invitation->isPersonal() ? $invitation->setRelation('assessment', $record)->url() : null,
+                'delete_url' => $canEdit && $invitation->isPersonal() ? cp_route('assessments.invitations.destroy', $invitation->id) : null,
                 'responses' => $invitation->responses_count,
                 'created_at' => $invitation->created_at?->toIso8601String(),
                 'date' => $invitation->created_at?->isoFormat('L'),
@@ -61,7 +66,7 @@ class InvitationController extends Controller
             ],
             'storeUrl' => cp_route('assessments.invitations.store', $record->id),
             'indexUrl' => cp_route('assessments.index'),
-            'canEdit' => $this->userCan($request, 'edit assessments'),
+            'canEdit' => $canEdit,
         ]);
     }
 
@@ -81,5 +86,18 @@ class InvitationController extends Controller
         $this->assessments->invite($record, 'label:'.mb_strtolower($label), label: $label);
 
         return back()->with('success', __('assessments::messages.link_created'));
+    }
+
+    /** Erase one person's request. A link for a group names nobody and stays. */
+    public function destroy(Request $request, int $invitation)
+    {
+        $this->authorizeOrFail($request, 'edit assessments');
+
+        $record = Invitation::query()->find($invitation);
+        abort_unless($record !== null && $record->isPersonal(), 404);
+
+        $record->erase();
+
+        return back()->with('success', __('assessments::messages.erased'));
     }
 }

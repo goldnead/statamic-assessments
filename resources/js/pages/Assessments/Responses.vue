@@ -1,13 +1,13 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, Link, router } from '@statamic/cms/inertia';
 import {
-    Header, Listing, Button, Badge, EmptyStateMenu, EmptyStateItem, Icon, DropdownItem,
+    Header, Listing, Button, Badge, EmptyStateMenu, EmptyStateItem, Icon, DropdownItem, ConfirmationModal,
 } from '@statamic/cms/ui';
 
 const props = defineProps([
     'assessment',   // { id, title, handle, total }
-    'responses',    // [{ id, email, name, created_at, date, score, result_key, result_label, result_url }]
+    'responses',    // [{ id, email, name, created_at, date, score, result_key, result_label, result_url, delete_url|null }]
     'columns',      // Array<Column>
     'exportUrl',
     'editUrl',
@@ -18,8 +18,17 @@ const props = defineProps([
 const isEmpty = computed(() => props.responses.length === 0);
 const truncated = computed(() => props.assessment.total > props.responses.length);
 
+const toErase = ref(null);
+
 function reloadPage() {
     router.reload({ preserveScroll: true });
+}
+
+function erase() {
+    router.delete(toErase.value.delete_url, {
+        preserveScroll: true,
+        onFinish: () => { toErase.value = null; },
+    });
 }
 </script>
 
@@ -90,8 +99,19 @@ function reloadPage() {
 
                 <template #prepended-row-actions="{ row }">
                     <DropdownItem :text="__('Show result')" icon="eye" :href="row.result_url" target="_blank" />
+                    <DropdownItem v-if="row.delete_url" :text="__('Delete')" icon="trash" variant="destructive" @click="toErase = row" />
                 </template>
             </Listing>
         </template>
+
+        <ConfirmationModal
+            :open="toErase !== null"
+            :title="__('assessments::cp.erase_answer')"
+            :body-text="__('assessments::cp.erase_answer_confirm')"
+            danger
+            :button-text="__('Delete')"
+            @cancel="toErase = null"
+            @confirm="erase"
+        />
     </div>
 </template>

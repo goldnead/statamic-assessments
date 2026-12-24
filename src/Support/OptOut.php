@@ -2,6 +2,7 @@
 
 namespace Goldnead\Assessments\Support;
 
+use RuntimeException;
 use Throwable;
 
 /**
@@ -36,7 +37,8 @@ final class OptOut
                 ->where('do_not_contact', true)
                 ->exists();
         } catch (Throwable $e) {
-            report($e);
+            // Not the exception itself: a query error carries the address.
+            report(new RuntimeException('The opt-out check failed, nobody was asked: '.$e::class.' ('.$e->getCode().')'));
 
             return true;
         }

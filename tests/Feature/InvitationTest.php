@@ -4,6 +4,7 @@ namespace Goldnead\Assessments\Tests\Feature;
 
 use Goldnead\Assessments\Events\AssessmentInvited;
 use Goldnead\Assessments\Facades\Assessments;
+use Goldnead\Assessments\Integrations\Automations\Triggers\AssessmentCompletedTrigger;
 use Goldnead\Assessments\Integrations\Automations\Triggers\AssessmentInvitedTrigger;
 use Goldnead\Assessments\Models\Invitation;
 use Goldnead\Assessments\Models\Response;
@@ -18,6 +19,7 @@ use Goldnead\StatamicAutomations\Facades\Automations;
 use Goldnead\Suppression\Contracts\Gate;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
@@ -50,6 +52,7 @@ class InvitationTest extends TestCase
             $table->id();
             $table->string('name');
             $table->string('email')->nullable();
+            $table->string('user_email')->nullable();
         });
         Schema::create('coaching_package_purchases', function (Blueprint $table) {
             $table->id();
@@ -191,6 +194,17 @@ class InvitationTest extends TestCase
     }
 
     #[Test]
+    public function a_survey_starts_only_the_automations_that_name_it(): void
+    {
+        $event = ['response' => Assessments::submit($this->makeSurvey(), 'anna@example.com', 'Anna', [])];
+        $trigger = new AssessmentCompletedTrigger;
+
+        // "Any assessment" was set up for results with points and levels.
+        $this->assertFalse($trigger->matches($event, []));
+        $this->assertTrue($trigger->matches($event, ['assessment' => 'feedback']));
+    }
+
+    #[Test]
     public function a_personal_link_is_answered_once(): void
     {
         $survey = $this->makeSurvey();
@@ -259,6 +273,100 @@ class InvitationTest extends TestCase
             ->component('assessments::Assessments/Invitations', false)
             ->where('invitations.0.label', 'Workshop in May')
             ->where('invitations.0.url', $invitation->url()));
+    }
+
+    #[Test]
+    public function a_student_with_a_login_is_asked_at_the_address_of_the_login(): void
+    {
+        config()->set('assessments.invitations.coaching_package', 'feedback');
+        $this->makeSurvey();
+        $student = CoachingStudent::query()->create(['name' => 'Anna Beispiel', 'email' => null, 'user_email' => 'login@example.com']);
+
+        $this->finishSession(purchase: CoachingPackagePurchase::query()->create([
+            'brand_id' => app('brand-context')->currentId(), 'student_id' => $student->id, 'status' => 'completed',
+        ]));
+
+        $this->assertSame('login@example.com', Invitation::query()->sole()->email);
+    }
+
+    #[Test]
+    public function a_failed_check_is_reported_without_the_address(): void
+    {
+        Exceptions::fake();
+        $this->gate(new RuntimeException('select * from list where email = anna@example.com'));
+
+        Assessments::invite($this->makeSurvey(), 'package:1', 'anna@example.com');
+
+        Exceptions::assertReportedCount(1);
+        Exceptions::assertReported(fn (RuntimeException $e) => ! str_contains((string) $e, 'anna@') && str_contains($e->getMessage(), 'RuntimeException'));
+    }
+
+    #[Test]
+    public function an_answered_link_still_leads_to_the_answer_once_the_survey_is_offline(): void
+    {
+        $survey = $this->makeSurvey();
+        $answered = Assessments::invite($survey, 'package:1', 'anna@example.com');
+        $open = Assessments::invite($survey, 'package:2', 'bea@example.com');
+        $response = Assessments::submit($survey, null, 'Anna', [], true, $answered);
+
+        $survey->update(['published' => false]);
+
+        $this->get($answered->url())->assertRedirect(route('assessments.result', ['feedback', $response->visit_token]));
+        $this->get($open->url())->assertNotFound();
+    }
+
+    #[Test]
+    public function a_reader_does_not_see_the_links_that_answer_for_somebody(): void
+    {
+        $survey = $this->makeSurvey();
+        Assessments::invite($survey, 'workshop:1', label: 'Workshop in May');
+        Assessments::invite($survey, 'package:1', 'anna@example.com', 'Anna');
+
+        $this->actingAsCpUser('reader@example.com', ['view assessments', 'view assessment responses']);
+
+        $this->get(cp_route('assessments.invitations.index', $survey->id))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('invitations.0.email', 'anna@example.com')
+            ->where('invitations.0.url', null)
+            ->whereNot('invitations.1.url', null));
+    }
+
+    #[Test]
+    public function an_editor_erases_what_is_stored_about_one_person(): void
+    {
+        $survey = $this->makeSurvey();
+        $answered = Assessments::invite($survey, 'package:1', 'anna@example.com', 'Anna');
+        $open = Assessments::invite($survey, 'package:2', 'bea@example.com', 'Bea');
+        $group = Assessments::invite($survey, 'workshop:1', label: 'Workshop in May');
+        $personal = Assessments::submit($survey, null, 'Anna', [], false, $answered);
+        $shared = Assessments::submit($survey, 'cleo@example.com', 'Cleo', [], false, $group);
+
+        $this->actingAsCpUser('editor@example.com', ['view assessments', 'edit assessments', 'view assessment responses']);
+
+        // An answer takes the personal request it came from with it, a shared link stays.
+        $this->delete(cp_route('assessments.responses.destroy', $personal->id))->assertRedirect();
+        $this->delete(cp_route('assessments.responses.destroy', $shared->id))->assertRedirect();
+        $this->assertSame(0, Response::query()->count());
+        $this->assertSame([$open->id, $group->id], Invitation::query()->orderBy('id')->pluck('id')->all());
+
+        $this->delete(cp_route('assessments.invitations.destroy', $open->id))->assertRedirect();
+        // Answers may hang on a shared link; it names nobody.
+        $this->delete(cp_route('assessments.invitations.destroy', $group->id))->assertNotFound();
+        $this->assertSame([$group->id], Invitation::query()->pluck('id')->all());
+    }
+
+    #[Test]
+    public function a_reader_erases_nothing(): void
+    {
+        $survey = $this->makeSurvey();
+        $invitation = Assessments::invite($survey, 'package:1', 'anna@example.com');
+        $response = Assessments::submit($survey, null, 'Anna', [], false, $invitation);
+
+        $this->actingAsCpUser('reader@example.com', ['view assessments', 'view assessment responses']);
+
+        $this->deleteJson(cp_route('assessments.responses.destroy', $response->id))->assertForbidden();
+        $this->deleteJson(cp_route('assessments.invitations.destroy', $invitation->id))->assertForbidden();
+        $this->assertSame(1, Response::query()->count());
+        $this->assertSame(1, Invitation::query()->count());
     }
 
     #[Test]

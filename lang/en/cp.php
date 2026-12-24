@@ -32,4 +32,8 @@ return [
     'copy' => 'Copy',
     'copied' => 'Copied.',
     'copy_failed' => 'Copying did not work. Select the text and copy it by hand.',
+    'erase_answer' => 'Delete answer',
+    'erase_answer_confirm' => 'The answer is deleted for good, and so is a personal link it came from. If LeadHub shows it on the contact, delete it there as well.',
+    'erase_link' => 'Delete personal link',
+    'erase_link_confirm' => 'Link, name and address are deleted for good, and so is an answer to it. If somebody does not want to be asked again, put them on the suppression list as well.',
 ];

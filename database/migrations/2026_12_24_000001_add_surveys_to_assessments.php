@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /*
@@ -52,6 +53,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Without `kind` a survey would stay online as a questionnaire with a
+        // score and no level.
+        DB::table('assessments')->where('kind', 'survey')->update(['published' => false]);
+
         // `email` stays nullable: answers without an address may exist by now.
         Schema::table('assessment_responses', function (Blueprint $table) {
             $table->dropIndex(['invitation_id']);
