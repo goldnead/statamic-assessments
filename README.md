@@ -176,8 +176,10 @@ created and the trigger `assessments.invited` fires. Answers to a survey start
 `assessments.completed` only in automations that name the survey.
 
 **Erasing.** *Responses* deletes a single answer, together with the personal link it came
-from; *Links* deletes a personal link nobody answered. Both need `edit assessments`. What
-LeadHub noted on the contact is deleted there.
+from; *Links* deletes a personal link, together with the answer to it. Both need
+`edit assessments`. What LeadHub noted on the contact is deleted there. With
+`goldnead/statamic-accounts` installed, answers and requests are part of a person's data
+export, and deleting the account deletes them.
 
 **This addon sends no mail.** In Germany a mail that asks for feedback is advertising and
 needs prior consent (§ 7 UWG, BGH VI ZR 225/17). Send it through a node that checks consent,

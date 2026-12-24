@@ -5,6 +5,7 @@ namespace Goldnead\Assessments\Integrations;
 use Goldnead\Assessments\AssessmentsManager;
 use Goldnead\Assessments\Models\Response;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -152,7 +153,8 @@ class LeadHubBridge
                 'exception' => $e::class,
             ]);
 
-            report($e);
+            // Not the exception itself: a query error carries address and answers.
+            report(new RuntimeException('Handing response '.$response->getKey().' to LeadHub failed: '.$e::class.' ('.$e->getCode().')'));
         }
     }
 }

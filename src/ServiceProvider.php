@@ -2,6 +2,7 @@
 
 namespace Goldnead\Assessments;
 
+use Goldnead\Assessments\Integrations\Accounts\AssessmentsData;
 use Goldnead\Assessments\Integrations\Automations\AutomationsBridge;
 use Goldnead\Assessments\Integrations\CoachingBridge;
 use Goldnead\Assessments\Integrations\LeadHubBridge;
@@ -61,6 +62,9 @@ class ServiceProvider extends AddonServiceProvider
         $this->app->singleton(AssessmentsManager::class);
         $this->app->singleton(LeadHubBridge::class);
         $this->app->singleton(AutomationsBridge::class);
+
+        // Resolved only by the accounts addon, so nothing breaks without it.
+        $this->app->tag(AssessmentsData::class, ['accounts.personal-data', 'accounts.personal-data-erasers']);
     }
 
     /**

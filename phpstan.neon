@@ -26,3 +26,5 @@ parameters:
     # reported as unknown. Scanned, not analysed: the file is not shipped code.
     scanFiles:
         - tests/Fakes/automations-contracts.php
+        # The same for the accounts addon and src/Integrations/Accounts.
+        - tests/Fakes/accounts.php
