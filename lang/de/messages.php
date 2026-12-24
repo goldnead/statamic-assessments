@@ -50,6 +50,7 @@ return [
     'field_name' => 'Name',
     'field_email' => 'E-Mail-Adresse',
     'optional' => '(optional)',
+    'question_quoted' => '„:question“',
     'email_note' => 'Das Ergebnis erscheint sofort und wird dieser Adresse zugeordnet.',
     'submit' => 'Ergebnis anzeigen',
     'preview_notice' => 'Vorschau. Dieses Assessment ist nicht veröffentlicht; niemand sonst sieht diese Seite, Absenden ist gesperrt.',

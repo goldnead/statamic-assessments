@@ -18,9 +18,9 @@
         {{ if assessment:preview }}<p class="assessment__preview">{{ trans key="assessments::messages.preview_notice" }}</p>{{ /if }}
     </header>
 
-    {{ if errors }}
+    {{ if assessment:errors }}
         <div class="assessment__errors" role="alert">
-            <ul>{{ errors }}<li>{{ value }}</li>{{ /errors }}</ul>
+            <ul>{{ assessment:errors }}<li>{{ value }}</li>{{ /assessment:errors }}</ul>
         </div>
     {{ /if }}
 

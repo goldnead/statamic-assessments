@@ -23,6 +23,7 @@
 
 ### Fixed
 
+- **The form says what is missing.** After a rejected submit the box for the messages was there but empty. The messages now come as `assessment:errors`; a published copy of the form template that loops over `{{ errors }}` should switch to it. Questions stand in quotation marks inside a message.
 - The addon no longer translates the global words "To" and "Open". In a German Control Panel they read "Bis" and "Öffnen" everywhere; the score range label is now `assessments::cp.to`, the unused "Open" key is gone. Required for Statamic 6.45.0.
 
 ## 0.3.4 — 2026-11-25

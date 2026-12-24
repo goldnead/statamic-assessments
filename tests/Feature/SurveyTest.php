@@ -50,6 +50,21 @@ class SurveyTest extends TestCase
     }
 
     #[Test]
+    public function the_form_says_what_is_missing_and_shows_no_error_box_before(): void
+    {
+        $survey = $this->makeSurvey();
+        $form = route('assessments.show', 'feedback');
+
+        $this->get($form)->assertOk()->assertDontSee('role="alert"', false);
+
+        $this->followingRedirects()->from($form)
+            ->post(route('assessments.submit', 'feedback'), ['email' => 'not-an-address', 'answers' => []])
+            ->assertOk()
+            ->assertSee('role="alert"', false)
+            ->assertSee('<li>The “Would you recommend it?” field is required.</li>', false);
+    }
+
+    #[Test]
     public function the_form_shows_the_open_questions_and_never_ticks_the_permission(): void
     {
         $survey = $this->makeSurvey();

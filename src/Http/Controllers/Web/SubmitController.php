@@ -136,8 +136,11 @@ class SubmitController
         ];
 
         foreach ($assessment->questions as $question) {
-            $attributes['answers.'.$question->id] = Str::limit($question->text, 60);
-            $attributes['answers.'.$question->id.'.*'] = Str::limit($question->text, 60);
+            // In quotation marks: a question ends in a question mark, and a
+            // message is a sentence around it.
+            $name = __('assessments::messages.question_quoted', ['question' => Str::limit($question->text, 60)]);
+            $attributes['answers.'.$question->id] = $name;
+            $attributes['answers.'.$question->id.'.*'] = $name;
         }
 
         return $attributes;

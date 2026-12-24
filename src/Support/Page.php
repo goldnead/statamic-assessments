@@ -90,6 +90,8 @@ class Page
             'action' => route('assessments.submit', $assessment->handle),
             'url' => route('assessments.show', $assessment->handle),
             'preview' => $preview,
+            // As strings: Antlers cannot loop over Laravel's own error bag.
+            'errors' => array_map(e(...), session('errors')?->all() ?? []),
             'styles' => config('assessments.styles', true),
         ];
     }
