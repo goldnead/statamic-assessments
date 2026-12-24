@@ -82,7 +82,6 @@ return [
     'link_created' => 'Link angelegt.',
     'erased' => 'Gelöscht.',
     'surveys' => 'Umfragen',
-    'leadhub_summary_survey' => 'Umfrage „:title“ beantwortet',
     'trigger_invited_label' => 'Assessment angefragt',
     'trigger_invited_description' => 'Jemand soll um eine Antwort gebeten werden, zum Beispiel nach dem letzten Termin eines Pakets. Feuert einmal je Person und Paket. Vor einer Mail die Einwilligung prüfen.',
 

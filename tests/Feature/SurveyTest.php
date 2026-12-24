@@ -79,7 +79,7 @@ class SurveyTest extends TestCase
     }
 
     #[Test]
-    public function open_answers_are_stored_here_and_the_contact_only_notes_that_there_is_one(): void
+    public function open_answers_are_stored_here_and_nothing_is_handed_to_leadhub(): void
     {
         $response = $this->answer();
 
@@ -89,13 +89,9 @@ class SurveyTest extends TestCase
         $this->assertSame(9, $response->score);
         $this->assertNull($response->result_key);
 
-        $event = LeadHub::$ingested[0];
-        $this->assertSame('sing@example.com', $event['email']);
-        // No second copy that would outlive the deleted answer.
-        $this->assertSame(['assessment' => 'feedback', 'assessment_title' => 'Feedback'], $event['payload']);
-        // A first name typed for a quote must not overwrite the full name on file.
-        $this->assertSame([], $event['contact']);
-        $this->assertStringNotContainsString('–', $event['summary']);
+        // No second copy that would outlive the deleted answer, and no new contact.
+        $this->assertSame('sing@example.com', $response->email);
+        $this->assertSame([], LeadHub::$ingested);
     }
 
     #[Test]

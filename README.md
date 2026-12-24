@@ -286,11 +286,9 @@ fields, `assessment` and `result_key`, both empty for "any". Output:
 The trigger `assessments.invited` fires once per personal invitation, with the optional field
 `assessment`. Output: `invitation.{id,email,name,url,reference,assessment,assessment_title}`.
 
-For a survey the LeadHub event only says that it was answered. The answers show in a panel on
-the contact screen, read from here each time, for users with `view assessment responses`: an
-answer deleted here is gone there too. The event carries no name either, since the first name
-given for a quote must not replace the full name on file. A survey answered without an address
-makes no contact.
+A survey hands nothing to LeadHub and makes no contact. If the address belongs to a contact,
+the answers show in a panel on the contact screen, read from here each time, for users with
+`view assessment responses`: an answer deleted here is gone there too.
 
 A failure in either bridge is logged and never fails the submit; the response is stored
 first.

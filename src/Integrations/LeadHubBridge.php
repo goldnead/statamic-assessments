@@ -75,8 +75,8 @@ class LeadHubBridge
 
     /**
      * The answers to surveys on LeadHub's contact screen, read from here each
-     * time. The timeline only notes that somebody answered: a copy of the
-     * words there would outlive the answer that was deleted here.
+     * time. Nothing is copied and no contact is made: a copy there would
+     * outlive the answer that was deleted here.
      *
      * Asks the facade root itself instead of {@see available()}, which would
      * log a missing sibling on every request.
@@ -140,14 +140,14 @@ class LeadHubBridge
      */
     public function record(Response $response): void
     {
-        // A survey may be answered without an address. Then there is no contact.
-        if ($response->email === null || ! $this->available()) {
+        $assessment = $response->assessment;
+
+        // Feedback makes nobody a lead, see registerPanel().
+        if ($assessment->isSurvey() || $response->email === null || ! $this->available()) {
             return;
         }
 
-        $assessment = $response->assessment;
         $level = $response->level();
-        $survey = $assessment->isSurvey();
 
         try {
             $facade = self::FACADE;
@@ -155,7 +155,7 @@ class LeadHubBridge
             $event = $facade::ingest([
                 'email' => $response->email,
                 'type' => self::EVENT_TYPE,
-                'summary' => $survey ? __('assessments::messages.leadhub_summary_survey', ['title' => $assessment->title]) : __('assessments::messages.leadhub_summary', [
+                'summary' => __('assessments::messages.leadhub_summary', [
                     'title' => $assessment->title,
                     'level' => $level['label'] ?? '–',
                     'score' => $response->score,
@@ -168,15 +168,12 @@ class LeadHubBridge
                 'payload' => [
                     'assessment' => $assessment->handle,
                     'assessment_title' => $assessment->title,
-                ] + ($survey ? [] : [
                     'score' => $response->score,
                     'result_key' => $response->result_key,
                     'result_label' => $level['label'] ?? null,
                     'answers' => $this->assessments->readableAnswers($response),
-                ]),
-                // A survey asks for a first name, for the quote. It must not
-                // replace the full name the contact already has.
-                'contact' => $survey ? [] : array_filter(['full_name' => $response->name]),
+                ],
+                'contact' => array_filter(['full_name' => $response->name]),
             ]);
 
             // The contact the event landed on, if the sibling says. Read
