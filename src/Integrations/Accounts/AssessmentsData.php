@@ -5,6 +5,7 @@ namespace Goldnead\Assessments\Integrations\Accounts;
 use Goldnead\Accounts\Contracts\ContributesPersonalData;
 use Goldnead\Accounts\Contracts\ErasesPersonalData;
 use Goldnead\Accounts\PersonalData\ErasureResult;
+use Goldnead\Assessments\Facades\Assessments;
 use Goldnead\Assessments\Models\Invitation;
 use Goldnead\Assessments\Models\Response;
 use Illuminate\Database\Eloquent\Builder;
@@ -50,7 +51,7 @@ class AssessmentsData implements ContributesPersonalData, ErasesPersonalData
                 ->map(fn (Response $response) => [
                     'assessment' => $response->assessment?->title,
                     ...$response->only(['email', 'name', 'score', 'result_key', 'quote_text']),
-                    'answers' => $response->answers_readable,
+                    'answers' => Assessments::readableAnswers($response),
                     'quote_consent_at' => $response->quote_consent_at?->toIso8601String(),
                     'quote_revoked_at' => $response->quote_revoked_at?->toIso8601String(),
                     'created_at' => $response->created_at?->toIso8601String(),

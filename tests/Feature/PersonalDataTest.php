@@ -61,6 +61,18 @@ class PersonalDataTest extends TestCase
     }
 
     #[Test]
+    public function the_export_reads_rows_written_before_the_snapshot_existed(): void
+    {
+        $survey = $this->makeSurvey();
+        $this->post(route('assessments.submit', 'feedback'), $this->surveyInput($survey, ['email' => 'anna@example.com']));
+        Response::query()->toBase()->update(['answers_readable' => null]);
+
+        $data = (new AssessmentsData)->collect(User::make()->email('anna@example.com'));
+
+        $this->assertSame('The first answer.', $data['answers'][0]['answers'][1]['answer']);
+    }
+
+    #[Test]
     public function deleting_the_account_deletes_answers_and_requests_of_that_person_only(): void
     {
         $survey = $this->makeSurvey();
