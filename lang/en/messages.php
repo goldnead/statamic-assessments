@@ -81,6 +81,7 @@ return [
     'no' => 'No',
     'link_created' => 'Link created.',
     'erased' => 'Deleted.',
+    'surveys' => 'Surveys',
     'leadhub_summary_survey' => 'Answered the survey ":title"',
     'trigger_invited_label' => 'Assessment requested',
     'trigger_invited_description' => 'Somebody is to be asked to answer an assessment, for example after the last session of a package. Fires once per person and package. Check consent before you send a mail.',

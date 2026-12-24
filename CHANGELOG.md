@@ -9,6 +9,7 @@
 - **Quotes with a permission.** A survey can ask whether an answer may be quoted with the first name. The checkbox is never ticked in advance, the wording is stored with the answer, and the person can take the permission back on their thank-you page. "Quotes" in the Control Panel lists only what is allowed right now. Nothing is published automatically.
 - **Invitations.** `Assessments::invite()` asks once per package or workshop and never somebody who opted out. With `invitations.coaching_package` set, the last session of a coaching package creates one. New event `AssessmentInvited`, new automation trigger `assessments.invited`. The addon itself sends nothing.
 - "Links" in the Control Panel: the general link of a survey, and links for a group. Personal links are shown only to somebody who may edit.
+- Answers to a survey show in a panel on the LeadHub contact screen, for users with `view assessment responses`. They are read from this addon and not copied, so a deleted answer is gone there too.
 - A single answer or a personal link can be deleted in the Control Panel. With `goldnead/statamic-accounts`, both are in a person's data export and go with the account.
 
 ### Changed

@@ -91,7 +91,7 @@ class ServiceProvider extends AddonServiceProvider
         $this
             ->bootNav()
             ->bootPermissions()
-            ->bootAutomations()
+            ->bootSiblings()
             ->bootCoaching()
             ->bootPublishables();
     }
@@ -134,16 +134,20 @@ class ServiceProvider extends AddonServiceProvider
     }
 
     /**
-     * Offer the trigger to the automations addon, if it is there.
+     * Offer the trigger to the automations addon and the panel to LeadHub, if
+     * they are there.
      *
      * From a booted callback: the sibling's bindings exist only once its own
-     * provider has booted, and this one may boot first. The bridge is
+     * provider has booted, and this one may boot first. Both bridges are
      * idempotent, so the second pass of Statamic's double-booted callbacks
      * costs nothing.
      */
-    protected function bootAutomations(): self
+    protected function bootSiblings(): self
     {
-        $register = fn () => $this->app->make(AutomationsBridge::class)->register();
+        $register = function (): void {
+            $this->app->make(AutomationsBridge::class)->register();
+            $this->app->make(LeadHubBridge::class)->registerPanel();
+        };
 
         $this->app->booted(function () use ($register): void {
             $register();

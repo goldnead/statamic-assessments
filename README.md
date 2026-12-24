@@ -177,7 +177,8 @@ created and the trigger `assessments.invited` fires. Answers to a survey start
 
 **Erasing.** *Responses* deletes a single answer, together with the personal link it came
 from; *Links* deletes a personal link, together with the answer to it. Both need
-`edit assessments`. What LeadHub noted on the contact is deleted there. With
+`edit assessments`. Answers to a survey are stored only here; what LeadHub noted about other
+assessments is deleted there. With
 `goldnead/statamic-accounts` installed, answers and requests are part of a person's data
 export, and deleting the account deletes them.
 
@@ -285,9 +286,11 @@ fields, `assessment` and `result_key`, both empty for "any". Output:
 The trigger `assessments.invited` fires once per personal invitation, with the optional field
 `assessment`. Output: `invitation.{id,email,name,url,reference,assessment,assessment_title}`.
 
-For a survey the LeadHub event carries the answers as readable lines, and no name: the first
-name given for a quote must not replace the full name on file. A survey answered without an
-address makes no contact.
+For a survey the LeadHub event only says that it was answered. The answers show in a panel on
+the contact screen, read from here each time, for users with `view assessment responses`: an
+answer deleted here is gone there too. The event carries no name either, since the first name
+given for a quote must not replace the full name on file. A survey answered without an address
+makes no contact.
 
 A failure in either bridge is logged and never fails the submit; the response is stored
 first.

@@ -79,7 +79,7 @@ class SurveyTest extends TestCase
     }
 
     #[Test]
-    public function open_answers_are_stored_and_reach_the_contact(): void
+    public function open_answers_are_stored_here_and_the_contact_only_notes_that_there_is_one(): void
     {
         $response = $this->answer();
 
@@ -91,10 +91,45 @@ class SurveyTest extends TestCase
 
         $event = LeadHub::$ingested[0];
         $this->assertSame('sing@example.com', $event['email']);
-        $this->assertContains(['label' => 'What changed?', 'value' => 'The first answer.'], $event['payload']['detail']);
+        // No second copy that would outlive the deleted answer.
+        $this->assertSame(['assessment' => 'feedback', 'assessment_title' => 'Feedback'], $event['payload']);
         // A first name typed for a quote must not overwrite the full name on file.
         $this->assertSame([], $event['contact']);
         $this->assertStringNotContainsString('–', $event['summary']);
+    }
+
+    #[Test]
+    public function the_contact_screen_shows_the_answers_as_long_as_they_exist(): void
+    {
+        $response = $this->answer();
+        $contact = (object) ['id' => 4711, 'email' => 'Sing@Example.com '];
+        $panel = LeadHub::$panels['assessments.surveys'];
+
+        $this->actingAsCpUser('viewer@example.com', ['view assessment responses']);
+
+        $rows = $panel($contact)['rows'];
+        $this->assertSame('Feedback', $rows[0]['label']);
+        $this->assertStringContainsString('/responses', $rows[0]['url']);
+        $this->assertSame(['label' => 'What changed?', 'meta' => 'The first answer.'], $rows[2]);
+        $this->assertNull($panel((object) ['id' => 1, 'email' => 'else@example.com']));
+
+        $response->delete();
+        $this->assertNull($panel($contact));
+    }
+
+    #[Test]
+    public function the_contact_screen_shows_no_answers_without_the_permission_or_with_the_bridge_off(): void
+    {
+        $this->answer();
+        $contact = (object) ['id' => 4711, 'email' => 'sing@example.com'];
+        $panel = LeadHub::$panels['assessments.surveys'];
+
+        $this->actingAsCpUser('contacts@example.com', ['view assessments']);
+        $this->assertNull($panel($contact));
+
+        $this->actingAsCpUser('viewer@example.com', ['view assessment responses']);
+        config()->set('assessments.integrations.leadhub', false);
+        $this->assertNull($panel($contact));
     }
 
     #[Test]

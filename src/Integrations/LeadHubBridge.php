@@ -3,6 +3,7 @@
 namespace Goldnead\Assessments\Integrations;
 
 use Goldnead\Assessments\AssessmentsManager;
+use Goldnead\Assessments\Models\Assessment;
 use Goldnead\Assessments\Models\Response;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -73,23 +74,64 @@ class LeadHubBridge
     }
 
     /**
-     * The answers as label and value, which the contact's timeline shows as
-     * readable lines (`payload.detail`, LeadHub's convention).
+     * The answers to surveys on LeadHub's contact screen, read from here each
+     * time. The timeline only notes that somebody answered: a copy of the
+     * words there would outlive the answer that was deleted here.
      *
-     * @param  list<array{question: string, type: string, answer: string, points: int, quotable?: bool}>  $answers
-     * @return list<array{label: string, value: string}>
+     * Asks the facade root itself instead of {@see available()}, which would
+     * log a missing sibling on every request.
      */
-    protected function detail(array $answers): array
+    public function registerPanel(): void
     {
-        $lines = [];
+        $facade = self::FACADE;
 
-        foreach ($answers as $row) {
-            if ($row['answer'] !== '') {
-                $lines[] = ['label' => $row['question'], 'value' => $row['answer']];
+        if (! class_exists($facade)) {
+            return;
+        }
+
+        $root = rescue(fn () => $facade::getFacadeRoot(), null, false);
+
+        if (is_object($root) && method_exists($root, 'registerContactPanel')) {
+            $root->registerContactPanel('assessments.surveys', fn (mixed $contact): ?array => $this->panel($contact));
+        }
+    }
+
+    /** @return array{heading: string, rows: list<array<string, mixed>>}|null */
+    protected function panel(mixed $contact): ?array
+    {
+        $email = mb_strtolower(trim((string) data_get($contact, 'email')));
+
+        if ($email === ''
+            || ! config('assessments.integrations.leadhub', true)
+            || ! auth()->user()?->can('view assessment responses')) {
+            return null;
+        }
+
+        $rows = [];
+
+        $responses = Response::query()
+            ->with('assessment')
+            ->where('email', $email)
+            ->whereHas('assessment', fn ($query) => $query->where('kind', Assessment::KIND_SURVEY))
+            ->latest('id')
+            ->limit(5)
+            ->get();
+
+        foreach ($responses as $response) {
+            $rows[] = [
+                'label' => $response->assessment->title,
+                'url' => cp_route('assessments.responses.index', $response->assessment_id),
+                'meta' => $response->created_at?->isoFormat('L'),
+            ];
+
+            foreach ($this->assessments->readableAnswers($response) as $row) {
+                if ($row['answer'] !== '') {
+                    $rows[] = ['label' => $row['question'], 'meta' => $row['answer']];
+                }
             }
         }
 
-        return $lines;
+        return $rows === [] ? null : ['heading' => __('assessments::messages.surveys'), 'rows' => $rows];
     }
 
     /**
@@ -106,7 +148,6 @@ class LeadHubBridge
         $assessment = $response->assessment;
         $level = $response->level();
         $survey = $assessment->isSurvey();
-        $answers = $this->assessments->readableAnswers($response);
 
         try {
             $facade = self::FACADE;
@@ -127,11 +168,12 @@ class LeadHubBridge
                 'payload' => [
                     'assessment' => $assessment->handle,
                     'assessment_title' => $assessment->title,
+                ] + ($survey ? [] : [
                     'score' => $response->score,
                     'result_key' => $response->result_key,
                     'result_label' => $level['label'] ?? null,
-                    'answers' => $answers,
-                ] + ($survey ? ['detail' => $this->detail($answers)] : []),
+                    'answers' => $this->assessments->readableAnswers($response),
+                ]),
                 // A survey asks for a first name, for the quote. It must not
                 // replace the full name the contact already has.
                 'contact' => $survey ? [] : array_filter(['full_name' => $response->name]),
