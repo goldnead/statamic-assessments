@@ -3,7 +3,9 @@
 namespace Goldnead\Assessments\Integrations\Automations;
 
 use Goldnead\Assessments\Events\AssessmentCompleted;
+use Goldnead\Assessments\Events\AssessmentInvited;
 use Goldnead\Assessments\Integrations\Automations\Triggers\AssessmentCompletedTrigger;
+use Goldnead\Assessments\Integrations\Automations\Triggers\AssessmentInvitedTrigger;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -50,6 +52,7 @@ class AutomationsBridge
             }
 
             $root->registerTrigger(AssessmentCompletedTrigger::class);
+            $root->registerTrigger(AssessmentInvitedTrigger::class);
             $this->registered = true;
         } catch (Throwable $e) {
             Log::warning('statamic-assessments: the automations trigger could not be registered.', [
@@ -59,22 +62,25 @@ class AutomationsBridge
     }
 
     /**
-     * Start every enabled automation that begins on `assessments.completed`.
+     * Start every enabled automation that begins on this event's trigger.
      *
      * Through the sibling's own dispatcher, so matching, enrollment policy
      * and the sync/async choice are its rules, not a copy of them.
      */
-    public function dispatch(AssessmentCompleted $event): void
+    public function dispatch(AssessmentCompleted|AssessmentInvited $event): void
     {
         if (! $this->available()) {
             return;
         }
 
+        [$trigger, $record] = $event instanceof AssessmentInvited
+            ? [AssessmentInvitedTrigger::handle(), ['invitation' => $event->invitation->getKey()]]
+            : [AssessmentCompletedTrigger::handle(), ['response' => $event->response->getKey()]];
+
         try {
-            app(self::DISPATCHER)->dispatch(AssessmentCompletedTrigger::handle(), $event);
+            app(self::DISPATCHER)->dispatch($trigger, $event);
         } catch (Throwable $e) {
-            Log::warning('statamic-assessments: dispatching the automations trigger failed; the response is stored.', [
-                'response' => $event->response->getKey(),
+            Log::warning("statamic-assessments: dispatching the automations trigger [{$trigger}] failed; the record is stored.", $record + [
                 'exception' => $e->getMessage(),
             ]);
         }

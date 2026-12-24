@@ -30,6 +30,7 @@
             switches the stylesheet off does not show a "Website" field that
             every real visitor then fills in. #}}
         <div class="assessment__hp" hidden aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+        {{ if assessment:invitation }}<input type="hidden" name="invitation" value="{{ assessment:invitation }}">{{ /if }}
 
         <ol class="assessment__questions">
             {{ assessment:questions }}
@@ -61,6 +62,8 @@
                                     </label>
                                 {{ /steps }}
                             </div>
+                        {{ elseif is_text }}
+                            <textarea name="{{ field }}" class="assessment__textarea" rows="4" maxlength="{{ max_length }}" aria-label="{{ text | entities }}"{{ if !may_be_empty }} required{{ /if }}>{{ value }}</textarea>
                         {{ /if }}
                     </fieldset>
                 </li>
@@ -70,17 +73,25 @@
         <div class="assessment__contact">
             {{ if assessment:ask_name }}
                 <label class="assessment__field">
-                    <span>{{ trans key="assessments::messages.field_name" }}{{ if !assessment:name_required }} <em>{{ trans key="assessments::messages.optional" }}</em>{{ /if }}</span>
-                    <input type="text" name="name" value="{{ old:name }}" autocomplete="name"{{ if assessment:name_required }} required{{ /if }}>
+                    <span>{{ if assessment:is_survey }}{{ trans key="assessments::messages.field_first_name" }}{{ else }}{{ trans key="assessments::messages.field_name" }}{{ /if }}{{ if !assessment:name_required }} <em>{{ trans key="assessments::messages.optional" }}</em>{{ /if }}</span>
+                    <input type="text" name="name" value="{{ assessment:name }}" autocomplete="{{ if assessment:is_survey }}given-name{{ else }}name{{ /if }}"{{ if assessment:name_required }} required{{ /if }}>
                 </label>
             {{ /if }}
-            <label class="assessment__field">
-                <span>{{ trans key="assessments::messages.field_email" }}</span>
-                <input type="email" name="email" value="{{ old:email }}" autocomplete="email" required>
-            </label>
-            <p class="assessment__note">{{ trans key="assessments::messages.email_note" }}</p>
+            {{ if assessment:ask_email }}
+                <label class="assessment__field">
+                    <span>{{ trans key="assessments::messages.field_email" }}{{ if !assessment:email_required }} <em>{{ trans key="assessments::messages.optional" }}</em>{{ /if }}</span>
+                    <input type="email" name="email" value="{{ assessment:email }}" autocomplete="email"{{ if assessment:email_required }} required{{ /if }}>
+                </label>
+                <p class="assessment__note">{{ if assessment:is_survey }}{{ trans key="assessments::messages.email_note_survey" }}{{ else }}{{ trans key="assessments::messages.email_note" }}{{ /if }}</p>
+            {{ /if }}
+            {{ if assessment:quote_text }}
+                <label class="assessment__option assessment__consent">
+                    <input type="checkbox" name="quote" value="1"{{ if assessment:quote_checked }} checked{{ /if }}>
+                    <span>{{ assessment:quote_text }}</span>
+                </label>
+            {{ /if }}
         </div>
 
-        <button type="submit" class="assessment__submit">{{ trans key="assessments::messages.submit" }}</button>
+        <button type="submit" class="assessment__submit">{{ if assessment:is_survey }}{{ trans key="assessments::messages.submit_survey" }}{{ else }}{{ trans key="assessments::messages.submit" }}{{ /if }}</button>
     </form>
 </div>

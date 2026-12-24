@@ -10,6 +10,7 @@ const props = defineProps([
     'assessments',      // [{ id, title, handle, questions, responses, published, brand, edit_url, responses_url, public_url, delete_url }]
     'columns',          // Array<Column>
     'createUrl',        // string
+    'quotesUrl',        // string | null, only with a survey on the list
     'canEdit',          // bool
     'canViewResponses', // bool
 ]);
@@ -64,6 +65,7 @@ function destroy() {
                     :url="createUrl"
                     category="actions"
                 />
+                <Button v-if="quotesUrl && canViewResponses" :href="quotesUrl" :text="__('assessments::messages.quotes')" />
                 <Button
                     v-if="canEdit"
                     :href="createUrl"
@@ -115,6 +117,7 @@ function destroy() {
                 <template #prepended-row-actions="{ row }">
                     <DropdownItem v-if="canEdit" :text="__('Edit')" icon="edit" :href="row.edit_url" />
                     <DropdownItem v-if="canViewResponses" :text="__('Responses')" icon="file-content-list" :href="row.responses_url" />
+                    <DropdownItem v-if="canViewResponses && row.invitations_url" :text="__('assessments::cp.links')" icon="link" :href="row.invitations_url" />
                     <DropdownItem :text="__('Preview')" icon="eye" :href="row.public_url" target="_blank" />
                     <DropdownItem v-if="canEdit" :text="__('Delete')" icon="trash" @click="toDelete = row" />
                 </template>

@@ -72,17 +72,40 @@ class LeadHubBridge
     }
 
     /**
+     * The answers as label and value, which the contact's timeline shows as
+     * readable lines (`payload.detail`, LeadHub's convention).
+     *
+     * @param  list<array{question: string, type: string, answer: string, points: int, quotable?: bool}>  $answers
+     * @return list<array{label: string, value: string}>
+     */
+    protected function detail(array $answers): array
+    {
+        $lines = [];
+
+        foreach ($answers as $row) {
+            if ($row['answer'] !== '') {
+                $lines[] = ['label' => $row['question'], 'value' => $row['answer']];
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
      * A failure here never fails the submit. The visitor is looking at their
      * result; the response is already stored either way.
      */
     public function record(Response $response): void
     {
-        if (! $this->available()) {
+        // A survey may be answered without an address. Then there is no contact.
+        if ($response->email === null || ! $this->available()) {
             return;
         }
 
         $assessment = $response->assessment;
         $level = $response->level();
+        $survey = $assessment->isSurvey();
+        $answers = $this->assessments->readableAnswers($response);
 
         try {
             $facade = self::FACADE;
@@ -90,7 +113,7 @@ class LeadHubBridge
             $event = $facade::ingest([
                 'email' => $response->email,
                 'type' => self::EVENT_TYPE,
-                'summary' => __('assessments::messages.leadhub_summary', [
+                'summary' => $survey ? __('assessments::messages.leadhub_summary_survey', ['title' => $assessment->title]) : __('assessments::messages.leadhub_summary', [
                     'title' => $assessment->title,
                     'level' => $level['label'] ?? '–',
                     'score' => $response->score,
@@ -106,9 +129,11 @@ class LeadHubBridge
                     'score' => $response->score,
                     'result_key' => $response->result_key,
                     'result_label' => $level['label'] ?? null,
-                    'answers' => $this->assessments->readableAnswers($response),
-                ],
-                'contact' => array_filter(['full_name' => $response->name]),
+                    'answers' => $answers,
+                ] + ($survey ? ['detail' => $this->detail($answers)] : []),
+                // A survey asks for a first name, for the quote. It must not
+                // replace the full name the contact already has.
+                'contact' => $survey ? [] : array_filter(['full_name' => $response->name]),
             ]);
 
             // The contact the event landed on, if the sibling says. Read

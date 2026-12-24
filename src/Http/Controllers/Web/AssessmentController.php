@@ -28,9 +28,24 @@ class AssessmentController
 
         abort_if($preview && ! $this->canPreview($request), 404);
 
+        $invitation = null;
+
+        if (is_string($token = $request->query('i')) && $token !== '') {
+            $invitation = $this->assessments->invitation($assessment, $token);
+            abort_if($invitation === null, 404);
+
+            // Answered already: the link leads to the answer, which is also
+            // where a permission to quote can be taken back.
+            if ($invitation->answered_at !== null) {
+                $response = $invitation->responses()->oldest('id')->firstOrFail();
+
+                return redirect()->to(route('assessments.result', [$handle, $response->visit_token]));
+            }
+        }
+
         return Page::render(
             'assessments::assessment',
-            Page::formContext($assessment, $preview)
+            Page::formContext($assessment, $preview, $invitation)
         );
     }
 

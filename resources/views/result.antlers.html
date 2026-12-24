@@ -8,12 +8,27 @@
 <div class="assessment assessment--result" data-assessment="{{ assessment:handle }}" data-level="{{ assessment:result_key }}">
     <header class="assessment__head">
         <p class="assessment__kicker">{{ assessment:title }}</p>
-        <h1>{{ if assessment:result_label }}{{ assessment:result_label }}{{ else }}{{ trans key="assessments::messages.result_title" }}{{ /if }}</h1>
-        <p class="assessment__score">{{ assessment:score }} {{ trans key="assessments::messages.points" }}</p>
+        {{ if assessment:is_survey }}
+            <h1>{{ trans key="assessments::messages.thanks_title" }}</h1>
+        {{ else }}
+            <h1>{{ if assessment:result_label }}{{ assessment:result_label }}{{ else }}{{ trans key="assessments::messages.result_title" }}{{ /if }}</h1>
+            <p class="assessment__score">{{ assessment:score }} {{ trans key="assessments::messages.points" }}</p>
+        {{ /if }}
     </header>
 
     {{ if assessment:result_text }}<div class="assessment__text">{{ assessment:result_text | markdown }}</div>{{ /if }}
     {{ if assessment:outro }}<div class="assessment__outro">{{ assessment:outro | markdown }}</div>{{ /if }}
+
+    {{ if assessment:quote_allowed }}
+        <form method="POST" action="{{ assessment:quote_revoke_url }}" class="assessment__quote">
+            {{ csrf_field }}
+            <p>{{ trans key="assessments::messages.quote_given" }}</p>
+            <p class="assessment__note">{{ trans key="assessments::messages.quote_keep_link" }}</p>
+            <button type="submit" class="assessment__revoke">{{ trans key="assessments::messages.quote_revoke" }}</button>
+        </form>
+    {{ elseif assessment:quote_revoked }}
+        <p class="assessment__quote" role="status">{{ trans key="assessments::messages.quote_revoked" }}</p>
+    {{ /if }}
 
     <details class="assessment__answers">
         <summary>{{ trans key="assessments::messages.your_answers" }}</summary>

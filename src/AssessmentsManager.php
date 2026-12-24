@@ -3,11 +3,15 @@
 namespace Goldnead\Assessments;
 
 use Goldnead\Assessments\Events\AssessmentCompleted;
+use Goldnead\Assessments\Events\AssessmentInvited;
 use Goldnead\Assessments\Models\Assessment;
+use Goldnead\Assessments\Models\Invitation;
 use Goldnead\Assessments\Models\Question;
 use Goldnead\Assessments\Models\Response;
 use Goldnead\Assessments\Scoring\Levels;
 use Goldnead\Assessments\Scoring\Scorer;
+use Goldnead\Assessments\Support\OptOut;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -78,7 +82,8 @@ class AssessmentsManager
     /**
      * What is wrong with the levels of an assessment, as message keys.
      *
-     * The achievable range is enforced only for a published assessment.
+     * The achievable range is enforced only for a published assessment. A
+     * survey has no levels, so there is nothing to check.
      *
      * @return list<string>
      */
@@ -112,33 +117,125 @@ class AssessmentsManager
      * let a second submit collide with the first, and the URL it ends up in
      * is the one thing about a response that has to be unguessable.
      *
+     * `$quote` is the ticked permission. It counts only when the assessment
+     * asks for one, and the wording is stored with it.
+     *
+     * A personal invitation is answered once: a second submit gets the first
+     * answer back and fires nothing. Its address wins over the one handed in.
+     *
      * @param  array<int|string, mixed>  $answers
      */
-    public function submit(Assessment $assessment, string $email, ?string $name, array $answers): Response
+    public function submit(Assessment $assessment, ?string $email, ?string $name, array $answers, bool $quote = false, ?Invitation $invitation = null): Response
     {
         $assessment->loadMissing('questions');
 
         $answers = $this->normalizeAnswers($assessment, $answers);
         $result = $this->scorer->score($assessment, $answers);
         $level = $assessment->levels()->forScore($result['score']);
+        $quoteText = $quote ? $assessment->quoteText() : null;
+        $email = $invitation->email ?? $email;
 
-        $response = $assessment->responses()->create([
-            'brand_id' => $assessment->brand_id,
-            'email' => mb_strtolower(trim($email)),
-            'name' => $name !== null && trim($name) !== '' ? trim($name) : null,
-            'answers' => $answers,
-            'answers_readable' => $this->readable($assessment, $answers),
-            'score' => $result['score'],
-            'result_key' => $level['key'] ?? null,
-            'visit_token' => Str::random(40),
-            'created_at' => now(),
-        ]);
+        $response = DB::transaction(function () use ($assessment, $email, $name, $answers, $result, $level, $quoteText, $invitation) {
+            // Claimed in one statement, so two submits at once cannot both win.
+            if ($invitation?->isPersonal() && $invitation->newQuery()->whereKey($invitation->getKey())->whereNull('answered_at')->update(['answered_at' => now()]) === 0) {
+                return null;
+            }
+
+            return $assessment->responses()->create([
+                'brand_id' => $assessment->brand_id,
+                'invitation_id' => $invitation?->getKey(),
+                'email' => $this->filled($email) ? mb_strtolower(trim((string) $email)) : null,
+                'name' => $this->filled($name) ? trim((string) $name) : null,
+                'answers' => $answers,
+                'answers_readable' => $this->readable($assessment, $answers),
+                'score' => $result['score'],
+                'result_key' => $level['key'] ?? null,
+                'visit_token' => Str::random(40),
+                'quote_text' => $quoteText,
+                'quote_consent_at' => $quoteText !== null ? now() : null,
+                'created_at' => now(),
+            ]);
+        });
+
+        if ($response === null) {
+            return $invitation->responses()->with('assessment')->oldest('id')->firstOrFail();
+        }
 
         $response->setRelation('assessment', $assessment);
 
         AssessmentCompleted::dispatch($response);
 
         return $response;
+    }
+
+    protected function filled(?string $value): bool
+    {
+        return $value !== null && trim($value) !== '';
+    }
+
+    /**
+     * Ask somebody, once per `$reference` (one package, one workshop).
+     *
+     * With an address the link is personal and `AssessmentInvited` fires; that
+     * is all, this addon sends nothing. Without one it is a link for a group.
+     * Asking twice returns the first invitation and fires nothing.
+     *
+     * Null when the address opted out, or when that could not be checked.
+     */
+    public function invite(Assessment $assessment, string $reference, ?string $email = null, ?string $name = null, ?string $label = null): ?Invitation
+    {
+        $email = $this->filled($email) ? mb_strtolower(trim((string) $email)) : null;
+
+        if ($email !== null && OptOut::applies($email, (int) $assessment->brand_id)) {
+            return null;
+        }
+
+        // The unique index on (assessment, reference) settles a race.
+        $invitation = $assessment->invitations()->firstOrCreate(['reference' => $reference], [
+            'brand_id' => $assessment->brand_id,
+            'email' => $email,
+            'name' => $name,
+            'label' => $label,
+            'token' => Str::random(40),
+        ]);
+
+        $invitation->setRelation('assessment', $assessment);
+
+        if ($invitation->wasRecentlyCreated && $invitation->isPersonal()) {
+            AssessmentInvited::dispatch($invitation);
+        }
+
+        return $invitation;
+    }
+
+    /** The invitation behind a link, if it belongs to this assessment. */
+    public function invitation(Assessment $assessment, string $token): ?Invitation
+    {
+        return $assessment->invitations()->where('token', $token)->first()?->setRelation('assessment', $assessment);
+    }
+
+    /**
+     * Everything somebody allowed to be quoted, newest first.
+     *
+     * @return Collection<int, Response>
+     */
+    public function quotes(): Collection
+    {
+        return Response::query()
+            ->quotable()
+            ->with('assessment')
+            ->latest('id')
+            ->get()
+            ->filter(fn (Response $response) => $response->quotes() !== [])
+            ->values();
+    }
+
+    /** Idempotent: the first moment stays. */
+    public function revokeQuote(Response $response): void
+    {
+        if ($response->mayBeQuoted()) {
+            $response->forceFill(['quote_revoked_at' => now()])->save();
+        }
     }
 
     /**
@@ -149,7 +246,7 @@ class AssessmentsManager
      * against the current questions only for rows written before the
      * snapshot existed.
      *
-     * @return list<array{question: string, type: string, answer: string, points: int}>
+     * @return list<array{question: string, type: string, answer: string, points: int, quotable?: bool}>
      */
     public function readableAnswers(Response $response): array
     {
@@ -162,7 +259,7 @@ class AssessmentsManager
 
     /**
      * @param  array<int|string, mixed>  $answers
-     * @return list<array{question: string, type: string, answer: string, points: int}>
+     * @return list<array{question: string, type: string, answer: string, points: int, quotable?: bool}>
      */
     protected function readable(Assessment $assessment, array $answers): array
     {
@@ -190,7 +287,7 @@ class AssessmentsManager
                 'type' => $question->type,
                 'answer' => $label,
                 'points' => $this->scorer->pointsFor($question, $answer),
-            ];
+            ] + ($question->type === Question::TYPE_TEXT && $question->quotable ? ['quotable' => true] : []);
         }
 
         return $rows;
@@ -235,7 +332,9 @@ class AssessmentsManager
                 'text' => (string) ($question['text'] ?? ''),
                 'help' => isset($question['help']) && $question['help'] !== '' ? (string) $question['help'] : null,
                 'type' => $type,
-                'options' => $type === Question::TYPE_SCALE ? null : array_values(array_map(
+                'required' => $type !== Question::TYPE_TEXT || (bool) ($question['required'] ?? true),
+                'quotable' => $type === Question::TYPE_TEXT && (bool) ($question['quotable'] ?? false),
+                'options' => in_array($type, [Question::TYPE_SCALE, Question::TYPE_TEXT], true) ? null : array_values(array_map(
                     fn ($option) => [
                         'label' => (string) (is_array($option) ? ($option['label'] ?? '') : $option),
                         'points' => (int) (is_array($option) ? ($option['points'] ?? 0) : 0),
@@ -291,6 +390,7 @@ class AssessmentsManager
                     is_array($answer) ? $answer : [],
                     fn ($v) => is_numeric($v)
                 ))),
+                Question::TYPE_TEXT => is_string($answer) && trim($answer) !== '' ? trim($answer) : null,
                 default => is_numeric($answer) ? (int) $answer : null,
             };
         }

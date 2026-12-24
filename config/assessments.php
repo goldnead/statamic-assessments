@@ -39,13 +39,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Invitations
+    |--------------------------------------------------------------------------
+    |
+    | `coaching_package` is the handle of the assessment to ask for after the
+    | last session of a package (goldnead/statamic-coaching). Null: nobody is
+    | asked. Set, it creates one personal link per package and fires the trigger
+    | `assessments.invited`. It sends nothing: a mail goes out only if you
+    | switch on an automation that does. In Germany a mail asking for feedback
+    | counts as advertising and needs prior consent (§ 7 UWG).
+    |
+    */
+
+    'invitations' => [
+        'coaching_package' => null,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Siblings
     |--------------------------------------------------------------------------
     |
     | Both are used only when the package is installed. `leadhub` hands the
     | address to the CRM as a contact **without consent** and records the
     | result as the event `assessment.completed`. `automations` registers the
-    | trigger `assessments.completed`.
+    | triggers `assessments.completed` and `assessments.invited`.
     |
     */
 

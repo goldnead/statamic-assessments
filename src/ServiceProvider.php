@@ -3,9 +3,11 @@
 namespace Goldnead\Assessments;
 
 use Goldnead\Assessments\Integrations\Automations\AutomationsBridge;
+use Goldnead\Assessments\Integrations\CoachingBridge;
 use Goldnead\Assessments\Integrations\LeadHubBridge;
 use Goldnead\Assessments\Support\Settings;
 use Goldnead\BrandContext\Settings\SettingsRegistry;
+use Illuminate\Support\Facades\Event;
 use Statamic\Facades\CP\Nav;
 use Statamic\Facades\Permission;
 use Statamic\Providers\AddonServiceProvider;
@@ -86,6 +88,7 @@ class ServiceProvider extends AddonServiceProvider
             ->bootNav()
             ->bootPermissions()
             ->bootAutomations()
+            ->bootCoaching()
             ->bootPublishables();
     }
 
@@ -143,6 +146,17 @@ class ServiceProvider extends AddonServiceProvider
 
             $this->app->booted($register);
         });
+
+        return $this;
+    }
+
+    /**
+     * By name, so nothing breaks when the coaching addon is not installed:
+     * then the event is never fired.
+     */
+    protected function bootCoaching(): self
+    {
+        Event::listen(CoachingBridge::EVENT, [CoachingBridge::class, 'handle']);
 
         return $this;
     }

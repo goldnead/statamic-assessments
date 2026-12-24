@@ -64,7 +64,7 @@ function reloadPage() {
                 @refreshing="reloadPage"
             >
                 <template #cell-email="{ row }">
-                    <span class="font-medium">{{ row.email }}</span>
+                    <span class="font-medium">{{ row.email || '–' }}</span>
                 </template>
 
                 <template #cell-name="{ row }">
@@ -77,6 +77,10 @@ function reloadPage() {
 
                 <template #cell-score="{ row }">
                     <span class="tabular-nums">{{ row.score }}</span>
+                </template>
+
+                <template #cell-link="{ row }">
+                    <span class="text-gray-600 dark:text-gray-400">{{ row.link || '–' }}</span>
                 </template>
 
                 <template #cell-result_label="{ row }">

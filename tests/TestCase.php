@@ -96,6 +96,49 @@ abstract class TestCase extends AddonTestCase
     }
 
     /**
+     * A published survey: a recommendation from 0 to 10, two open questions of
+     * which the first may be quoted, and the wording of the permission.
+     *
+     * @param  array<string, mixed>  $overrides
+     */
+    protected function makeSurvey(array $overrides = []): Assessment
+    {
+        return Assessments::create(array_merge([
+            'handle' => 'feedback',
+            'title' => 'Feedback',
+            'kind' => Assessment::KIND_SURVEY,
+            'published' => true,
+            'collect' => ['name' => 'optional', 'email' => 'optional', 'quote' => 'You may quote my first answer with my first name.'],
+            'questions' => [
+                ['text' => 'Would you recommend it?', 'type' => 'scale', 'min' => 0, 'max' => 10],
+                ['text' => 'What changed?', 'type' => 'text', 'required' => false, 'quotable' => true],
+                ['text' => 'What could be better?', 'type' => 'text', 'required' => false],
+            ],
+        ], $overrides));
+    }
+
+    /**
+     * What the browser sends for {@see makeSurvey()}.
+     *
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    protected function surveyInput(Assessment $survey, array $overrides = []): array
+    {
+        $questions = $survey->questions()->get();
+
+        return array_merge([
+            'email' => 'sing@example.com',
+            'name' => 'Sina',
+            'answers' => [
+                (string) $questions[0]->id => 9,
+                (string) $questions[1]->id => 'The first answer.',
+                (string) $questions[2]->id => 'The second answer.',
+            ],
+        ], $overrides);
+    }
+
+    /**
      * Sign in as a CP user holding exactly the listed permissions, granted
      * through the gate so the subject stays this addon's own checks.
      *
