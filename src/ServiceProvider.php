@@ -2,10 +2,13 @@
 
 namespace Goldnead\Assessments;
 
+use Goldnead\Assessments\Integrations\Accounts\AssessmentsData;
 use Goldnead\Assessments\Integrations\Automations\AutomationsBridge;
+use Goldnead\Assessments\Integrations\CoachingBridge;
 use Goldnead\Assessments\Integrations\LeadHubBridge;
 use Goldnead\Assessments\Support\Settings;
 use Goldnead\BrandContext\Settings\SettingsRegistry;
+use Illuminate\Support\Facades\Event;
 use Statamic\Facades\CP\Nav;
 use Statamic\Facades\Permission;
 use Statamic\Providers\AddonServiceProvider;
@@ -59,6 +62,9 @@ class ServiceProvider extends AddonServiceProvider
         $this->app->singleton(AssessmentsManager::class);
         $this->app->singleton(LeadHubBridge::class);
         $this->app->singleton(AutomationsBridge::class);
+
+        // Resolved only by the accounts addon, so nothing breaks without it.
+        $this->app->tag(AssessmentsData::class, ['accounts.personal-data', 'accounts.personal-data-erasers']);
     }
 
     /**
@@ -85,7 +91,8 @@ class ServiceProvider extends AddonServiceProvider
         $this
             ->bootNav()
             ->bootPermissions()
-            ->bootAutomations()
+            ->bootSiblings()
+            ->bootCoaching()
             ->bootPublishables();
     }
 
@@ -127,22 +134,37 @@ class ServiceProvider extends AddonServiceProvider
     }
 
     /**
-     * Offer the trigger to the automations addon, if it is there.
+     * Offer the trigger to the automations addon and the panel to LeadHub, if
+     * they are there.
      *
      * From a booted callback: the sibling's bindings exist only once its own
-     * provider has booted, and this one may boot first. The bridge is
+     * provider has booted, and this one may boot first. Both bridges are
      * idempotent, so the second pass of Statamic's double-booted callbacks
      * costs nothing.
      */
-    protected function bootAutomations(): self
+    protected function bootSiblings(): self
     {
-        $register = fn () => $this->app->make(AutomationsBridge::class)->register();
+        $register = function (): void {
+            $this->app->make(AutomationsBridge::class)->register();
+            $this->app->make(LeadHubBridge::class)->registerPanel();
+        };
 
         $this->app->booted(function () use ($register): void {
             $register();
 
             $this->app->booted($register);
         });
+
+        return $this;
+    }
+
+    /**
+     * By name, so nothing breaks when the coaching addon is not installed:
+     * then the event is never fired.
+     */
+    protected function bootCoaching(): self
+    {
+        Event::listen(CoachingBridge::EVENT, [CoachingBridge::class, 'handle']);
 
         return $this;
     }

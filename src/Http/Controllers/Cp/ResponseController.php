@@ -28,8 +28,10 @@ class ResponseController extends Controller
         abort_if($record === null, 404);
 
         $levels = $record->levels();
+        $canEdit = $this->userCan($request, 'edit assessments');
 
         $rows = Response::query()
+            ->with('invitation')
             ->where('assessment_id', $record->id)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -42,9 +44,12 @@ class ResponseController extends Controller
                 'created_at' => $response->created_at?->toIso8601String(),
                 'date' => $response->created_at?->isoFormat('L LT'),
                 'score' => $response->score,
+                'link' => $response->invitation?->label,
+                'quote' => __('assessments::messages.'.($response->mayBeQuoted() ? 'yes' : 'no')),
                 'result_key' => $response->result_key,
                 'result_label' => $response->result_key ? ($levels->byKey($response->result_key)['label'] ?? $response->result_key) : null,
                 'result_url' => route('assessments.result', [$record->handle, $response->visit_token]),
+                'delete_url' => $canEdit ? cp_route('assessments.responses.destroy', $response->id) : null,
             ])
             ->values()
             ->all();
@@ -62,13 +67,31 @@ class ResponseController extends Controller
                 Column::make('name')->label(__('assessments::messages.column_name')),
                 Column::make('date')->label(__('assessments::messages.column_date')),
                 Column::make('score')->label(__('assessments::messages.column_score'))->numeric(true),
-                Column::make('result_label')->label(__('assessments::messages.column_level')),
+                ...($record->isSurvey() ? [
+                    Column::make('link')->label(__('assessments::messages.column_for')),
+                    Column::make('quote')->label(__('assessments::messages.column_may_quote')),
+                ] : [
+                    Column::make('result_label')->label(__('assessments::messages.column_level')),
+                ]),
             ],
             'exportUrl' => cp_route('assessments.responses.export', $record->id),
             'editUrl' => cp_route('assessments.edit', $record->id),
             'indexUrl' => cp_route('assessments.index'),
-            'canEdit' => $this->userCan($request, 'edit assessments'),
+            'canEdit' => $canEdit,
         ]);
+    }
+
+    /** Erase one answer, and the personal request it came from. */
+    public function destroy(Request $request, int $response)
+    {
+        $this->authorizeOrFail($request, 'edit assessments');
+
+        $record = Response::query()->with('invitation')->find($response);
+        abort_if($record === null, 404);
+
+        $record->invitation?->isPersonal() ? $record->invitation->erase() : $record->delete();
+
+        return back()->with('success', __('assessments::messages.erased'));
     }
 
     /**
@@ -108,6 +131,7 @@ class ResponseController extends Controller
             $columns = $this->columnKeys($record->questions->pluck('text')->all());
 
             $responses = fn () => Response::query()
+                ->with('invitation')
                 ->where('assessment_id', $record->id)
                 ->orderBy('created_at')
                 ->orderBy('id');
@@ -133,7 +157,10 @@ class ResponseController extends Controller
                 __('assessments::messages.column_score'),
                 __('assessments::messages.column_level_key'),
                 __('assessments::messages.column_level'),
-            ], $columns)), ';', '"', '\\');
+            ], $columns, $record->isSurvey() ? [
+                __('assessments::messages.column_for'),
+                __('assessments::messages.column_may_quote'),
+            ] : [])), ';', '"', '\\');
 
             $responses()->chunk(200, function ($chunk) use ($out, $record, $levels, $columns) {
                 foreach ($chunk as $response) {
@@ -148,7 +175,10 @@ class ResponseController extends Controller
                         $response->score,
                         $response->result_key,
                         $response->result_key ? ($levels->byKey($response->result_key)['label'] ?? '') : '',
-                    ], array_map(fn ($key) => $answers[$key] ?? '', $columns))), ';', '"', '\\');
+                    ], array_map(fn ($key) => $answers[$key] ?? '', $columns), $record->isSurvey() ? [
+                        $response->invitation?->label,
+                        __('assessments::messages.'.($response->mayBeQuoted() ? 'yes' : 'no')),
+                    ] : [])), ';', '"', '\\');
                 }
             });
 

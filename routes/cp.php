@@ -1,6 +1,8 @@
 <?php
 
 use Goldnead\Assessments\Http\Controllers\Cp\AssessmentController;
+use Goldnead\Assessments\Http\Controllers\Cp\InvitationController;
+use Goldnead\Assessments\Http\Controllers\Cp\QuoteController;
 use Goldnead\Assessments\Http\Controllers\Cp\ResponseController;
 use Goldnead\Assessments\Support\Setup;
 use Goldnead\BrandContext\Http\Middleware\GuardSetup;
@@ -16,7 +18,7 @@ use Illuminate\Support\Facades\Route;
  * query error; it runs before route-model binding, which a guard inside the
  * controller method cannot.
  */
-$guard = GuardSetup::using(Setup::class, 'assessments::messages.nav', 'assessments', 'assessment_questions', 'assessment_responses');
+$guard = GuardSetup::using(Setup::class, 'assessments::messages.nav', 'assessments', 'assessment_questions', 'assessment_responses', 'assessment_invitations');
 
 Route::prefix('assessments')->name('assessments.')->group(function () use ($guard) {
     Route::get('/', [AssessmentController::class, 'index'])
@@ -44,6 +46,35 @@ Route::prefix('assessments')->name('assessments.')->group(function () use ($guar
     Route::delete('/{assessment}', [AssessmentController::class, 'destroy'])
         ->name('destroy')
         ->whereNumber('assessment')
+        ->middleware(['can:edit assessments', $guard]);
+
+    Route::get('/quotes', [QuoteController::class, 'index'])
+        ->name('quotes.index')
+        ->middleware('can:view assessment responses');
+
+    Route::post('/quotes/{response}/revoke', [QuoteController::class, 'revoke'])
+        ->name('quotes.revoke')
+        ->whereNumber('response')
+        ->middleware(['can:view assessment responses', $guard]);
+
+    Route::get('/{assessment}/invitations', [InvitationController::class, 'index'])
+        ->name('invitations.index')
+        ->whereNumber('assessment')
+        ->middleware(['can:view assessment responses', $guard]);
+
+    Route::post('/{assessment}/invitations', [InvitationController::class, 'store'])
+        ->name('invitations.store')
+        ->whereNumber('assessment')
+        ->middleware(['can:edit assessments', $guard]);
+
+    Route::delete('/invitations/{invitation}', [InvitationController::class, 'destroy'])
+        ->name('invitations.destroy')
+        ->whereNumber('invitation')
+        ->middleware(['can:edit assessments', $guard]);
+
+    Route::delete('/responses/{response}', [ResponseController::class, 'destroy'])
+        ->name('responses.destroy')
+        ->whereNumber('response')
         ->middleware(['can:edit assessments', $guard]);
 
     Route::get('/{assessment}/responses', [ResponseController::class, 'index'])

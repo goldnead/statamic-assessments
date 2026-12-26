@@ -19,6 +19,9 @@ namespace Goldnead\Leadhub\Facades {
             /** The facade root has no ingest() method, as an older sibling. */
             public static bool $withoutIngest = false;
 
+            /** @var array<string, \Closure> */
+            public static array $panels = [];
+
             public static function getFacadeRoot(): object
             {
                 if (LeadHub::$withoutIngest) {
@@ -36,6 +39,11 @@ namespace Goldnead\Leadhub\Facades {
                         LeadHub::$ingested[] = $event;
 
                         return (object) ['id' => count(LeadHub::$ingested), 'contact_id' => 4711];
+                    }
+
+                    public function registerContactPanel(string $key, \Closure $resolver): void
+                    {
+                        LeadHub::$panels[$key] = $resolver;
                     }
                 };
             }

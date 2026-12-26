@@ -3,8 +3,10 @@
 namespace Goldnead\Assessments\Integrations;
 
 use Goldnead\Assessments\AssessmentsManager;
+use Goldnead\Assessments\Models\Assessment;
 use Goldnead\Assessments\Models\Response;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -72,16 +74,79 @@ class LeadHubBridge
     }
 
     /**
+     * The answers to surveys on LeadHub's contact screen, read from here each
+     * time. Nothing is copied and no contact is made: a copy there would
+     * outlive the answer that was deleted here.
+     *
+     * Asks the facade root itself instead of {@see available()}, which would
+     * log a missing sibling on every request.
+     */
+    public function registerPanel(): void
+    {
+        $facade = self::FACADE;
+
+        if (! class_exists($facade)) {
+            return;
+        }
+
+        $root = rescue(fn () => $facade::getFacadeRoot(), null, false);
+
+        if (is_object($root) && method_exists($root, 'registerContactPanel')) {
+            $root->registerContactPanel('assessments.surveys', fn (mixed $contact): ?array => $this->panel($contact));
+        }
+    }
+
+    /** @return array{heading: string, rows: list<array<string, mixed>>}|null */
+    protected function panel(mixed $contact): ?array
+    {
+        $email = mb_strtolower(trim((string) data_get($contact, 'email')));
+
+        if ($email === ''
+            || ! config('assessments.integrations.leadhub', true)
+            || ! auth()->user()?->can('view assessment responses')) {
+            return null;
+        }
+
+        $rows = [];
+
+        $responses = Response::query()
+            ->with('assessment')
+            ->where('email', $email)
+            ->whereHas('assessment', fn ($query) => $query->where('kind', Assessment::KIND_SURVEY))
+            ->latest('id')
+            ->limit(5)
+            ->get();
+
+        foreach ($responses as $response) {
+            $rows[] = [
+                'label' => $response->assessment->title,
+                'url' => cp_route('assessments.responses.index', $response->assessment_id),
+                'meta' => $response->created_at?->isoFormat('L'),
+            ];
+
+            foreach ($this->assessments->readableAnswers($response) as $row) {
+                if ($row['answer'] !== '') {
+                    $rows[] = ['label' => $row['question'], 'meta' => $row['answer']];
+                }
+            }
+        }
+
+        return $rows === [] ? null : ['heading' => __('assessments::messages.surveys'), 'rows' => $rows];
+    }
+
+    /**
      * A failure here never fails the submit. The visitor is looking at their
      * result; the response is already stored either way.
      */
     public function record(Response $response): void
     {
-        if (! $this->available()) {
+        $assessment = $response->assessment;
+
+        // Feedback makes nobody a lead, see registerPanel().
+        if ($assessment->isSurvey() || $response->email === null || ! $this->available()) {
             return;
         }
 
-        $assessment = $response->assessment;
         $level = $response->level();
 
         try {
@@ -127,7 +192,8 @@ class LeadHubBridge
                 'exception' => $e::class,
             ]);
 
-            report($e);
+            // Not the exception itself: a query error carries address and answers.
+            report(new RuntimeException('Handing response '.$response->getKey().' to LeadHub failed: '.$e::class.' ('.$e->getCode().')'));
         }
     }
 }

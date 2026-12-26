@@ -27,7 +27,11 @@ const handle = ref(props.assessment?.handle || '');
 const intro = ref(props.assessment?.intro || '');
 const outro = ref(props.assessment?.outro || '');
 const published = ref(props.assessment ? !! props.assessment.published : false);
+const kind = ref(props.assessment?.kind || 'assessment');
+const isSurvey = computed(() => kind.value === 'survey');
 const nameMode = ref(props.assessment?.collect?.name || 'optional');
+const emailMode = ref(isSurvey.value ? (props.assessment?.collect?.email || 'optional') : 'optional');
+const quoteText = ref(props.assessment?.collect?.quote || '');
 // `id` rides along so a save updates the question instead of replacing it:
 // every stored response keys its answers by that id.
 const questions = ref((props.assessment?.questions || []).map((q) => ({
@@ -35,6 +39,8 @@ const questions = ref((props.assessment?.questions || []).map((q) => ({
     text: q.text || '',
     help: q.help || '',
     type: q.type || 'single',
+    required: q.required ?? true,
+    quotable: q.quotable ?? false,
     options: (q.options || []).map((o) => ({ label: o.label, points: o.points })),
     min: q.min ?? 1,
     max: q.max ?? 5,
@@ -56,6 +62,13 @@ const nameOptions = computed(() => [
     { value: 'off', label: __('Not at all') },
     { value: 'optional', label: __('Optional') },
     { value: 'required', label: __('assessments::cp.required') },
+]);
+
+const emailOptions = computed(() => nameOptions.value.filter((o) => o.value !== 'off'));
+
+const kindOptions = computed(() => [
+    { value: 'assessment', label: __('assessments::messages.kind_assessment') },
+    { value: 'survey', label: __('assessments::messages.kind_survey') },
 ]);
 
 // The same arithmetic as Question::pointRange(), so what the editor shows is
@@ -84,7 +97,7 @@ const range = computed(() => {
     return [min, max];
 });
 
-const fieldKeys = ['title', 'handle', 'intro', 'outro', 'published', 'collect.name'];
+const fieldKeys = ['title', 'handle', 'kind', 'intro', 'outro', 'published', 'collect.name', 'collect.email', 'collect.quote'];
 
 const generalErrors = computed(() =>
     Object.entries(formErrors.value)
@@ -107,7 +120,11 @@ function payload() {
         intro: intro.value || null,
         outro: outro.value || null,
         published: published.value,
-        collect: { name: nameMode.value },
+        kind: kind.value,
+        collect: {
+            name: nameMode.value,
+            ...(isSurvey.value ? { email: emailMode.value, quote: quoteText.value || null } : {}),
+        },
         questions: questions.value,
         scoring: levels.value,
     };
@@ -199,6 +216,10 @@ function destroy() {
                         <Input :model-value="assessment.handle" read-only />
                     </Field>
 
+                    <Field :label="__('assessments::messages.column_kind')" :error="formErrors.kind" :instructions="__('assessments::cp.kind_help')">
+                        <Select v-model="kind" :options="kindOptions" />
+                    </Field>
+
                     <Field :label="__('Intro')" :error="formErrors.intro" :instructions="__('Shown above the questions. Markdown.')">
                         <Textarea v-model="intro" rows="4" />
                     </Field>
@@ -208,24 +229,32 @@ function destroy() {
                     </Field>
 
                     <div class="grid gap-4 sm:grid-cols-2">
-                        <Field :label="__('Ask for the name')" :error="formErrors['collect.name']" :instructions="__('The email address is always required.')">
+                        <Field :label="__('Ask for the name')" :error="formErrors['collect.name']" :instructions="isSurvey ? undefined : __('The email address is always required.')">
                             <Select v-model="nameMode" :options="nameOptions" />
+                        </Field>
+
+                        <Field v-if="isSurvey" :label="__('assessments::cp.email_mode')" :error="formErrors['collect.email']">
+                            <Select v-model="emailMode" :options="emailOptions" />
                         </Field>
 
                         <Field :label="__('Published')" :error="formErrors.published" :instructions="__('An unpublished assessment answers only to editors as a preview. Publishing requires questions and complete levels.')">
                             <Switch v-model="published" />
                         </Field>
                     </div>
+
+                    <Field v-if="isSurvey" :label="__('assessments::cp.quote_text')" :error="formErrors['collect.quote']" :instructions="__('assessments::cp.quote_text_help')">
+                        <Textarea v-model="quoteText" rows="2" />
+                    </Field>
                 </div>
             </Card>
         </Panel>
 
         <Panel :heading="__('Questions')" class="mt-6">
             <p v-if="formErrors.questions" class="mb-3 text-sm text-red-600 dark:text-red-400">{{ formErrors.questions }}</p>
-            <QuestionsEditor v-model="questions" :errors="questionErrors" />
+            <QuestionsEditor v-model="questions" :errors="questionErrors" :survey="isSurvey" />
         </Panel>
 
-        <Panel :heading="__('Result levels')" class="mt-6">
+        <Panel v-if="!isSurvey" :heading="__('Result levels')" class="mt-6">
             <LevelsEditor v-model="levels" :range="range" :errors="levelErrors" />
         </Panel>
 

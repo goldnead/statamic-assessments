@@ -9,12 +9,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A questionnaire with a scoring rule.
+ * A questionnaire: with a scoring rule (`assessment`), or without one (`survey`).
  *
  * @property int $id
  * @property int $brand_id
  * @property string $handle
  * @property string $title
+ * @property string|null $kind
  * @property string|null $intro
  * @property string|null $outro
  * @property bool $published
@@ -28,6 +29,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Assessment extends Model
 {
     use HasBrand;
+
+    public const KIND_ASSESSMENT = 'assessment';
+
+    public const KIND_SURVEY = 'survey';
+
+    public const KINDS = [self::KIND_ASSESSMENT, self::KIND_SURVEY];
 
     protected $table = 'assessments';
 
@@ -49,8 +56,34 @@ class Assessment extends Model
     {
         static::deleting(function (Assessment $assessment): void {
             $assessment->responses()->delete();
+            $assessment->invitations()->delete();
             $assessment->questions()->delete();
         });
+    }
+
+    /** @return HasMany<Invitation, $this> */
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(Invitation::class, 'assessment_id');
+    }
+
+    /** Asks for an opinion: no result levels, and the address may be optional. */
+    public function isSurvey(): bool
+    {
+        return $this->kind === self::KIND_SURVEY;
+    }
+
+    public function emailRequired(): bool
+    {
+        return ! ($this->isSurvey() && data_get($this->collect, 'email') === 'optional');
+    }
+
+    /** The wording of the permission to quote, or null when it is not asked for. */
+    public function quoteText(): ?string
+    {
+        $text = trim((string) data_get($this->collect, 'quote', ''));
+
+        return $this->isSurvey() && $text !== '' ? $text : null;
     }
 
     /** @return HasMany<Question, $this> */
@@ -68,8 +101,9 @@ class Assessment extends Model
     /**
      * How the name field is asked for: `off`, `optional` or `required`.
      *
-     * The address is always required — without it there is no contact and
-     * no way to send the result on, which is the whole point of asking.
+     * The address is always required, except on a survey that says otherwise
+     * ({@see emailRequired()}): without it there is no contact and no way to
+     * send the result on, which is the whole point of asking.
      */
     public function nameMode(): string
     {
@@ -80,7 +114,7 @@ class Assessment extends Model
 
     public function levels(): Levels
     {
-        return Levels::fromArray($this->scoring ?? []);
+        return Levels::fromArray($this->isSurvey() ? [] : ($this->scoring ?? []));
     }
 
     /**

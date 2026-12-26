@@ -37,6 +37,9 @@ class AssessmentController extends Controller
                 'id' => $assessment->id,
                 'title' => $assessment->title,
                 'handle' => $assessment->handle,
+                'is_survey' => $assessment->isSurvey(),
+                'kind' => __('assessments::messages.kind_'.($assessment->isSurvey() ? 'survey' : 'assessment')),
+                'invitations_url' => $assessment->isSurvey() ? cp_route('assessments.invitations.index', $assessment->id) : null,
                 'questions' => $assessment->questions_count,
                 'responses' => $assessment->responses_count,
                 'published' => $assessment->published,
@@ -53,6 +56,8 @@ class AssessmentController extends Controller
             'assessments' => $rows,
             'columns' => $this->columns(),
             'createUrl' => cp_route('assessments.create'),
+            // The page is about surveys; a site without one never sees the button.
+            'quotesUrl' => collect($rows)->contains('is_survey', true) ? cp_route('assessments.quotes.index') : null,
             'canEdit' => $this->userCan($request, 'edit assessments'),
             'canViewResponses' => $this->userCan($request, 'view assessment responses'),
         ]);
@@ -152,8 +157,11 @@ class AssessmentController extends Controller
             'intro' => ['nullable', 'string', 'max:20000'],
             'outro' => ['nullable', 'string', 'max:20000'],
             'published' => ['boolean'],
+            'kind' => ['nullable', Rule::in(Assessment::KINDS)],
             'collect' => ['nullable', 'array'],
             'collect.name' => ['nullable', Rule::in(['off', 'optional', 'required'])],
+            'collect.email' => ['nullable', Rule::in(['optional', 'required'])],
+            'collect.quote' => ['nullable', 'string', 'max:1000'],
             'questions' => ['array'],
             // The id of an existing question, so a save keeps it — and with
             // it the key every stored response uses. New questions send none.
@@ -161,6 +169,8 @@ class AssessmentController extends Controller
             'questions.*.text' => ['required', 'string', 'max:2000'],
             'questions.*.help' => ['nullable', 'string', 'max:2000'],
             'questions.*.type' => ['required', Rule::in(Question::TYPES)],
+            'questions.*.required' => ['boolean'],
+            'questions.*.quotable' => ['boolean'],
             'questions.*.options' => ['array'],
             'questions.*.options.*.label' => ['required', 'string', 'max:500'],
             'questions.*.options.*.points' => ['required', 'integer', 'between:-1000,1000'],
@@ -198,13 +208,23 @@ class AssessmentController extends Controller
                     if ((int) ($question['min'] ?? 0) >= (int) ($question['max'] ?? 0)) {
                         $validator->errors()->add("questions.$index.max", __('assessments::messages.scale_range_invalid'));
                     }
-                } elseif (count((array) ($question['options'] ?? [])) < 2) {
+                } elseif ($type !== Question::TYPE_TEXT && count((array) ($question['options'] ?? [])) < 2) {
                     $validator->errors()->add("questions.$index.options", __('assessments::messages.options_min'));
                 }
             }
 
-            $levels = Levels::fromArray((array) $request->input('scoring', []));
             $published = (bool) $request->boolean('published');
+
+            if ($published && count((array) $request->input('questions', [])) === 0) {
+                $validator->errors()->add('questions', __('assessments::messages.questions_required_to_publish'));
+            }
+
+            // A survey has no levels; what the editor still holds is dropped.
+            if ($request->input('kind') === Assessment::KIND_SURVEY) {
+                return;
+            }
+
+            $levels = Levels::fromArray((array) $request->input('scoring', []));
 
             $range = null;
 
@@ -222,10 +242,6 @@ class AssessmentController extends Controller
 
                 if ($levels->isEmpty()) {
                     $validator->errors()->add('scoring', __('assessments::messages.levels_required_to_publish'));
-                }
-
-                if (count((array) $request->input('questions', [])) === 0) {
-                    $validator->errors()->add('questions', __('assessments::messages.questions_required_to_publish'));
                 }
             }
 
@@ -246,13 +262,19 @@ class AssessmentController extends Controller
      */
     protected function attributes(array $data): array
     {
+        $survey = ($data['kind'] ?? null) === Assessment::KIND_SURVEY;
+
         return [
             'title' => $data['title'],
+            'kind' => $survey ? Assessment::KIND_SURVEY : Assessment::KIND_ASSESSMENT,
             'intro' => ($data['intro'] ?? null) ?: null,
             'outro' => ($data['outro'] ?? null) ?: null,
             'published' => (bool) ($data['published'] ?? false),
-            'collect' => ['name' => $data['collect']['name'] ?? 'optional'],
-            'scoring' => Levels::fromArray($data['scoring'] ?? [])->all(),
+            'collect' => ['name' => $data['collect']['name'] ?? 'optional'] + ($survey ? [
+                'email' => $data['collect']['email'] ?? 'optional',
+                'quote' => ($data['collect']['quote'] ?? null) ?: null,
+            ] : []),
+            'scoring' => $survey ? [] : Levels::fromArray($data['scoring'] ?? [])->all(),
             'questions' => $data['questions'] ?? [],
         ];
     }
@@ -269,13 +291,20 @@ class AssessmentController extends Controller
             'intro' => $assessment->intro,
             'outro' => $assessment->outro,
             'published' => $assessment->published,
-            'collect' => ['name' => $assessment->nameMode()],
+            'kind' => $assessment->isSurvey() ? Assessment::KIND_SURVEY : Assessment::KIND_ASSESSMENT,
+            'collect' => [
+                'name' => $assessment->nameMode(),
+                'email' => $assessment->emailRequired() ? 'required' : 'optional',
+                'quote' => $assessment->quoteText(),
+            ],
             'scoring' => $assessment->levels()->all(),
             'questions' => $assessment->questions->map(fn (Question $question) => [
                 'id' => $question->id,
                 'text' => $question->text,
                 'help' => $question->help,
                 'type' => $question->type,
+                'required' => ! $question->mayBeEmpty(),
+                'quotable' => (bool) $question->quotable,
                 'options' => $question->optionList(),
                 'min' => $question->min,
                 'max' => $question->max,
@@ -291,6 +320,7 @@ class AssessmentController extends Controller
         return [
             Column::make('title')->label(__('assessments::messages.column_title')),
             Column::make('handle')->label(__('assessments::messages.column_handle')),
+            Column::make('kind')->label(__('assessments::messages.column_kind')),
             Column::make('questions')->label(__('assessments::messages.column_questions'))->numeric(true),
             Column::make('responses')->label(__('assessments::messages.column_responses'))->numeric(true),
             Column::make('published')->label(__('assessments::messages.column_published')),

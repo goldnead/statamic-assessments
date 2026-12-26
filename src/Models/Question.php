@@ -6,11 +6,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One question. Three kinds:
+ * One question. Four kinds:
  *
  * - `single`: one option, the option's points.
  * - `multi`: any number of options, their points summed.
  * - `scale`: a number between `min` and `max`, times `points_per_step`.
+ * - `text`: whatever the visitor writes, no points. The only kind that may be
+ *   left empty (`required`) and the only one that can be quoted (`quotable`).
  *
  * Not brand-scoped itself: it belongs to an assessment, and the assessment is.
  *
@@ -20,6 +22,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $text
  * @property string|null $help
  * @property string $type
+ * @property bool|null $required
+ * @property bool|null $quotable
  * @property list<array{label: string, points: int}>|null $options
  * @property int|null $min
  * @property int|null $max
@@ -33,7 +37,12 @@ class Question extends Model
 
     public const TYPE_SCALE = 'scale';
 
-    public const TYPES = [self::TYPE_SINGLE, self::TYPE_MULTI, self::TYPE_SCALE];
+    public const TYPE_TEXT = 'text';
+
+    public const TYPES = [self::TYPE_SINGLE, self::TYPE_MULTI, self::TYPE_SCALE, self::TYPE_TEXT];
+
+    /** The longest open answer, in characters. */
+    public const TEXT_MAX = 5000;
 
     protected $table = 'assessment_questions';
 
@@ -41,6 +50,8 @@ class Question extends Model
 
     protected $casts = [
         'position' => 'integer',
+        'required' => 'boolean',
+        'quotable' => 'boolean',
         'options' => 'array',
         'min' => 'integer',
         'max' => 'integer',
@@ -51,6 +62,12 @@ class Question extends Model
     public function assessment(): BelongsTo
     {
         return $this->belongsTo(Assessment::class, 'assessment_id');
+    }
+
+    /** Only an open question may be skipped: a skipped choice would count as zero. */
+    public function mayBeEmpty(): bool
+    {
+        return $this->type === self::TYPE_TEXT && $this->required === false;
     }
 
     /** @return list<array{label: string, points: int}> */

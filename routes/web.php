@@ -1,6 +1,7 @@
 <?php
 
 use Goldnead\Assessments\Http\Controllers\Web\AssessmentController;
+use Goldnead\Assessments\Http\Controllers\Web\QuoteController;
 use Goldnead\Assessments\Http\Controllers\Web\SubmitController;
 use Goldnead\Assessments\Models\Assessment;
 use Goldnead\BrandContext\Http\Middleware\SetBrandFromRouteValue;
@@ -28,4 +29,9 @@ Route::middleware($brand)->group(function () use ($prefix) {
     Route::get($prefix.'/{handle}/r/{token}', [AssessmentController::class, 'result'])
         ->where('token', '[A-Za-z0-9]{20,64}')
         ->name('assessments.result');
+
+    Route::post($prefix.'/{handle}/r/{token}/quote/revoke', QuoteController::class)
+        ->where('token', '[A-Za-z0-9]{20,64}')
+        ->middleware('throttle:'.config('assessments.routes.throttle', '20,1'))
+        ->name('assessments.quote.revoke');
 });

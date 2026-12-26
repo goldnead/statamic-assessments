@@ -84,7 +84,7 @@ class IntegrationsTest extends TestCase
     {
         Exceptions::fake();
         Log::spy();
-        LeadHub::$fails = new RuntimeException('sibling down');
+        LeadHub::$fails = new RuntimeException('insert into contacts values (sing@example.com)');
 
         $response = $this->complete();
 
@@ -97,7 +97,7 @@ class IntegrationsTest extends TestCase
                 && ! str_contains(json_encode($context), 'sing@example.com'))
             ->once();
 
-        Exceptions::assertReported(RuntimeException::class);
+        Exceptions::assertReported(fn (RuntimeException $e) => ! str_contains((string) $e, 'sing@example.com'));
     }
 
     #[Test]

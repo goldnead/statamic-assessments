@@ -19,9 +19,12 @@ No certificate, no file upload, no course required.
 
 ## What it does
 
-- **Three question types.** Single choice (the chosen option's points), multiple choice
-  (the sum of the chosen options), scale (value × points per step). Every question is
-  required.
+- **Four question types.** Single choice (the chosen option's points), multiple choice
+  (the sum of the chosen options), scale (value × points per step) and free text (no
+  points). Every question is required, except a free text question you mark as optional.
+- **Surveys.** The same questionnaire without points and levels, for feedback after a
+  package or a workshop, with quotes people may allow and take back. See
+  [Surveys](#surveys).
 - **Result levels.** Ordered ranges of points, inclusive on both ends, each with a key, a
   name, a text and optionally a redirect. The editor refuses overlaps and gaps always, and
   refuses to publish levels that do not cover every achievable score.
@@ -66,6 +69,7 @@ closing text, whether to ask for a name, and the published switch. Then the ques
 | Single choice | the points of the chosen option |
 | Multiple choice | the sum of the chosen options, each counted once |
 | Scale from `min` to `max` | the chosen value × points per step |
+| Free text, up to 5000 characters | none |
 
 Below the questions the editor shows the range a visitor can score with them — say 1 to
 22. The result levels have to sit next to each other inside that range:
@@ -128,6 +132,60 @@ answers by, so the Control Panel sends them back on every save. On top of that e
 response keeps a snapshot of the question texts and chosen labels as they were at submit
 time, so a question rewritten or removed later never blanks an older result.
 
+## Surveys
+
+Set **Kind** to *Survey* (`'kind' => 'survey'`) and the questionnaire has no points and no
+result levels. The visitor ends on a thank-you page with their answers.
+
+```php
+Assessments::create([
+    'handle' => 'feedback',
+    'title' => 'Feedback',
+    'kind' => 'survey',
+    'published' => true,
+    'collect' => [
+        'name' => 'optional',
+        'email' => 'optional',      // optional | required
+        'quote' => 'You may quote my answer to "What changed?" with my first name.',
+    ],
+    'questions' => [
+        ['text' => 'Would you recommend it?', 'type' => 'scale', 'min' => 0, 'max' => 10],
+        ['text' => 'What changed?', 'type' => 'text', 'required' => false, 'quotable' => true],
+        ['text' => 'What could be better?', 'type' => 'text', 'required' => false],
+    ],
+]);
+```
+
+**Quotes.** `collect.quote` is the sentence next to a checkbox, which is never ticked in
+advance. Ticking it needs a first name and stores the moment and the wording. It covers the
+questions marked `quotable`, as they were when the person answered. *Assessments → Quotes*
+lists what may be quoted; `Assessments::quotes()` returns the same. The addon publishes
+nothing and has no tag that would. The person takes the permission back on their thank-you
+page, an editor on the quotes page. The answer then leaves the list and stays stored.
+
+**Asking once.** `Assessments::invite($survey, $reference, $email, $name)` returns a
+personal link, at most one per survey and reference (`package:12`), answered once. It
+returns `null` for an address that is on the suppression list
+(`goldnead/statamic-suppression`), is marked `do_not_contact` in LeadHub, or could not be
+checked. Without an address it is a link for a group and takes many answers; the Control
+Panel makes those under *Links*.
+
+**After a coaching package.** Name the survey in `invitations.coaching_package`. When the
+last session of a package is completed in `goldnead/statamic-coaching`, one personal link is
+created and the trigger `assessments.invited` fires. Answers to a survey start
+`assessments.completed` only in automations that name the survey.
+
+**Erasing.** *Responses* deletes a single answer, together with the personal link it came
+from; *Links* deletes a personal link, together with the answer to it. Both need
+`edit assessments`. Answers to a survey are stored only here; what LeadHub noted about other
+assessments is deleted there. With
+`goldnead/statamic-accounts` installed, answers and requests are part of a person's data
+export, and deleting the account deletes them.
+
+**This addon sends no mail.** In Germany a mail that asks for feedback is advertising and
+needs prior consent (§ 7 UWG, BGH VI ZR 225/17). Send it through a node that checks consent,
+or hand the link over in person.
+
 ## The public side
 
 | Method | URL | Name | |
@@ -135,6 +193,10 @@ time, so a question rewritten or removed later never blanks an older result.
 | GET | `/a/{handle}` | `assessments.show` | The form. 404 unless published, or the viewer holds `view assessments`. |
 | POST | `/a/{handle}/submit` | `assessments.submit` | CSRF, throttled `20,1`, honeypot field `website`. |
 | GET | `/a/{handle}/r/{token}` | `assessments.result` | The result, under the token of that one submission. |
+| POST | `/a/{handle}/r/{token}/quote/revoke` | `assessments.quote.revoke` | Takes the permission to quote back. CSRF, throttled. |
+
+`/a/{handle}?i={token}` opens the form for an invitation. An unknown token, or one of
+another assessment, is a 404. A personal link that was answered leads to the answer.
 
 The form posts `email`, optionally `name`, and `answers[{question_id}]`: an option index for
 single choice, a list of indexes for multiple choice, the value for a scale. Every question
@@ -221,6 +283,12 @@ LeadHub reports is written back onto the response.
 **Automations.** The trigger `assessments.completed` (group "Assessments") with two optional
 fields, `assessment` and `result_key`, both empty for "any". Output:
 `response.{id,email,name,score,result_key,result_label,assessment,assessment_title,answers,completed_at}`.
+The trigger `assessments.invited` fires once per personal invitation, with the optional field
+`assessment`. Output: `invitation.{id,email,name,url,reference,assessment,assessment_title}`.
+
+A survey hands nothing to LeadHub and makes no contact. If the address belongs to a contact,
+the answers show in a panel on the contact screen, read from here each time, for users with
+`view assessment responses`: an answer deleted here is gone there too.
 
 A failure in either bridge is logged and never fails the submit; the response is stored
 first.
@@ -230,8 +298,8 @@ first.
 | Permission | Allows |
 | --- | --- |
 | `view assessments` | the listing, and previewing an unpublished assessment on the front end |
-| `edit assessments` | create, edit, delete |
-| `view assessment responses` | the responses page and the CSV export |
+| `edit assessments` | create, edit, delete, make links for a group |
+| `view assessment responses` | the responses page, the CSV export, the links and the quotes |
 
 The responses page shows the latest 500; the export streams all of them, `;`-separated,
 UTF-8 with BOM, one column per question with the answer labels. A cell that starts with
@@ -250,6 +318,7 @@ php artisan vendor:publish --tag=assessments-config
 | `routes.throttle` | `'20,1'` | Submits per minute per address. |
 | `layout` | `'layout'` | The site layout the shipped templates are wrapped in. |
 | `styles` | `true` | The shipped inline stylesheet. |
+| `invitations.coaching_package` | `null` | Handle of the survey to ask for after the last session of a coaching package. |
 | `integrations.leadhub` | `true` | The contact handover, when LeadHub is installed. |
 | `integrations.automations` | `true` | The trigger, when Automations is installed. |
 
@@ -258,10 +327,11 @@ php artisan vendor:publish --tag=assessments-config
 | Event | Payload | When |
 | --- | --- | --- |
 | `Goldnead\Assessments\Events\AssessmentCompleted` | `$response` | Once per stored response, with score and level set. |
+| `Goldnead\Assessments\Events\AssessmentInvited` | `$invitation` | Once per personal invitation, never for a group link. |
 
 ## Tables
 
-`assessments`, `assessment_questions`, `assessment_responses`. Responses store the answers
+`assessments`, `assessment_questions`, `assessment_responses`, `assessment_invitations`. Responses store the answers
 by question id, a readable snapshot of them (`answers_readable`: question, chosen labels,
 points), the score and the level key as they were at the time — a rule or a question edited
 later does not rewrite what somebody was told.

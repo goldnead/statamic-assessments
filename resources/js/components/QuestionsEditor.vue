@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { Card, Button, Field, Input, Select, Textarea, Heading } from '@statamic/cms/ui';
+import { Card, Button, Field, Input, Select, Switch, Textarea, Heading } from '@statamic/cms/ui';
 
 /**
  * The questions of one assessment, edited in place.
@@ -13,6 +13,8 @@ import { Card, Button, Field, Input, Select, Textarea, Heading } from '@statamic
 const props = defineProps({
     modelValue: { type: Array, required: true },
     errors: { type: Object, default: () => ({}) },
+    // A survey counts no points and may ask for a quote.
+    survey: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['update:modelValue']);
@@ -21,6 +23,7 @@ const typeOptions = computed(() => [
     { value: 'single', label: __('Single choice') },
     { value: 'multi', label: __('Multiple choice') },
     { value: 'scale', label: __('Scale') },
+    { value: 'text', label: __('assessments::cp.type_text') },
 ]);
 
 function update(questions) {
@@ -37,6 +40,8 @@ function add() {
         text: '',
         help: '',
         type: 'single',
+        required: true,
+        quotable: false,
         options: [{ label: '', points: 0 }, { label: '', points: 1 }],
         min: 1,
         max: 5,
@@ -66,7 +71,7 @@ function set(index, key, value) {
 
     // Switching to a choice type on a question that has no options yet
     // would leave the editor with nothing to type into.
-    if (key === 'type' && value !== 'scale' && questions[index].options.length < 2) {
+    if (key === 'type' && ! ['scale', 'text'].includes(value) && questions[index].options.length < 2) {
         questions[index].options = [{ label: '', points: 0 }, { label: '', points: 1 }];
     }
 
@@ -137,11 +142,20 @@ function error(index, key) {
                         <Field :label="__('assessments::cp.to')" :error="error(index, 'max')">
                             <Input type="number" :model-value="question.max" @update:model-value="set(index, 'max', toInt($event))" />
                         </Field>
-                        <Field :label="__('Points per step')" :error="error(index, 'points_per_step')">
+                        <Field v-if="!survey" :label="__('Points per step')" :error="error(index, 'points_per_step')">
                             <Input type="number" :model-value="question.points_per_step" @update:model-value="set(index, 'points_per_step', toInt($event))" />
                         </Field>
                     </div>
                 </template>
+
+                <div v-else-if="question.type === 'text'" class="grid gap-4 sm:grid-cols-2">
+                    <Field :label="__('assessments::cp.question_required')">
+                        <Switch :model-value="question.required" @update:model-value="set(index, 'required', $event)" />
+                    </Field>
+                    <Field v-if="survey" :label="__('assessments::cp.quotable')" :instructions="__('assessments::cp.quotable_help')">
+                        <Switch :model-value="question.quotable" @update:model-value="set(index, 'quotable', $event)" />
+                    </Field>
+                </div>
 
                 <template v-else>
                     <Field :label="__('assessments::cp.options')" :error="error(index, 'options')">
@@ -161,7 +175,7 @@ function error(index, key) {
                                         {{ error(index, `options.${optionIndex}.label`) }}
                                     </p>
                                 </div>
-                                <div class="w-24">
+                                <div v-if="!survey" class="w-24">
                                     <Input
                                         type="number"
                                         :model-value="option.points"

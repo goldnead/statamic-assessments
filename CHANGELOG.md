@@ -2,8 +2,29 @@
 
 ## Unreleased
 
+### Added
+
+- **Surveys.** An assessment can be of the kind "Survey": no points, no result levels, a thank-you page at the end, and an address that may be optional.
+- **Free text questions**, optional or required, up to 5000 characters.
+- **Quotes with a permission.** A survey can ask whether an answer may be quoted with the first name. The checkbox is never ticked in advance, the wording is stored with the answer, and the person can take the permission back on their thank-you page. "Quotes" in the Control Panel lists only what is allowed right now. Nothing is published automatically.
+- **Invitations.** `Assessments::invite()` asks once per package or workshop and never somebody who opted out. With `invitations.coaching_package` set, the last session of a coaching package creates one. New event `AssessmentInvited`, new automation trigger `assessments.invited`. The addon itself sends nothing.
+- "Links" in the Control Panel: the general link of a survey, and links for a group. Personal links are shown only to somebody who may edit.
+- Answers to a survey show in a panel on the LeadHub contact screen, for users with `view assessment responses`. They are read from this addon and not copied, so a deleted answer is gone there too. A survey makes no contact and writes no timeline event.
+- A single answer or a personal link can be deleted in the Control Panel. With `goldnead/statamic-accounts`, both are in a person's data export and go with the account.
+
+### Changed
+
+- What a visitor typed is escaped before it reaches the form and result templates (`name`, `email`, `answers`). A published copy of the form template that prints `{{ old:name }}` should switch to `{{ assessment:name }}`.
+- `assessment_responses.email` may be null, for surveys that do not require an address.
+
+### Upgrading
+
+- Run `php artisan migrate`.
+- Published copies of the templates know neither free text questions nor the permission to quote. Compare them with the shipped ones before you publish a survey.
+
 ### Fixed
 
+- **The form says what is missing.** After a rejected submit the box for the messages was there but empty. The messages now come as `assessment:errors`; a published copy of the form template that loops over `{{ errors }}` should switch to it. Questions stand in quotation marks inside a message.
 - The addon no longer translates the global words "To" and "Open". In a German Control Panel they read "Bis" and "Öffnen" everywhere; the score range label is now `assessments::cp.to`, the unused "Open" key is gone. Required for Statamic 6.45.0.
 
 ## 0.3.4 — 2026-11-25
