@@ -27,5 +27,7 @@ class JsonTranslationsTest extends TestCase
 
         app()->setLocale('de');
         $this->assertSame('Pflicht', __('assessments::cp.required'));
+        $this->assertSame('Bis', __('assessments::cp.to'));
+        $this->assertSame('Bis', app('translator')->toJson()['assessments::cp.to'] ?? null);
     }
 }

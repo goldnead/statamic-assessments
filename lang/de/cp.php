@@ -9,5 +9,6 @@ return [
     'options' => 'Antwortoptionen',
     'min' => 'Min',
     'max' => 'Max',
+    'to' => 'Bis',
     'redirect' => 'Weiterleitung',
 ];

@@ -134,7 +134,7 @@ function error(index, key) {
                         <Field :label="__('From')" :error="error(index, 'min')">
                             <Input type="number" :model-value="question.min" @update:model-value="set(index, 'min', toInt($event))" />
                         </Field>
-                        <Field :label="__('To')" :error="error(index, 'max')">
+                        <Field :label="__('assessments::cp.to')" :error="error(index, 'max')">
                             <Input type="number" :model-value="question.max" @update:model-value="set(index, 'max', toInt($event))" />
                         </Field>
                         <Field :label="__('Points per step')" :error="error(index, 'points_per_step')">

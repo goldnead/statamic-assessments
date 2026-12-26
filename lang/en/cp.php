@@ -7,5 +7,6 @@ return [
     'options' => 'Options',
     'min' => 'Min',
     'max' => 'Max',
+    'to' => 'To',
     'redirect' => 'Redirect',
 ];

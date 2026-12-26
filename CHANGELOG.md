@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The addon no longer translates the global words "To" and "Open". In a German Control Panel they read "Bis" and "Öffnen" everywhere; the score range label is now `assessments::cp.to`, the unused "Open" key is gone. Required for Statamic 6.45.0.
+
 ## 0.3.4 — 2026-11-25
 
 ### Fixed
